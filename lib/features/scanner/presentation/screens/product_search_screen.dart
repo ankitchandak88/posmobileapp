@@ -183,6 +183,15 @@ class _ProductSearchScreenState extends ConsumerState<ProductSearchScreen> {
                               'taskId': widget.taskId,
                             },
                           );
+                        } else if (widget.mode == 'stock_and_expiry') {
+                          context.push(
+                            '/stock-and-expiry',
+                            extra: {
+                              'item': item,
+                              'batch': null,
+                              'taskId': widget.taskId,
+                            },
+                          );
                         } else if (widget.mode == 'view') {
                           context.push(
                             '/quick-item-view',

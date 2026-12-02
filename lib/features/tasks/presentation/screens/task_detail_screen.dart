@@ -172,6 +172,16 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 AppButton(
+                  label: 'Start Stock & Expiry',
+                  variant: AppButtonVariant.secondary,
+                  icon: Icons.fact_check_outlined,
+                  onPressed: () => context.push(
+                    '/scanner',
+                    extra: {'mode': 'stock_and_expiry', 'taskId': task.id},
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppButton(
                   label: 'Start Expiry Check',
                   variant: AppButtonVariant.secondary,
                   icon: Icons.event_busy_rounded,

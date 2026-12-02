@@ -11,27 +11,45 @@ import '../../../auth/state/auth_providers.dart';
 import '../../../dashboard/state/dashboard_providers.dart';
 import '../../state/scanner_providers.dart';
 
-/// Dedicated read-only Quick Item View screen. Allows warehouse/retail
-/// staff to inspect product details, active batches, expiry dates, and shelf
-/// locations without initiating an unwanted stock-count observation.
-class QuickItemViewScreen extends ConsumerWidget {
+/// Read-only Quick Item View screen showing product details, active batches
+/// grouped branch-wise with live remaining quantities, expiry dates, and
+/// quick launch actions.
+class QuickItemViewScreen extends ConsumerStatefulWidget {
   const QuickItemViewScreen({super.key, required this.item, this.taskId});
 
   final ItemModel item;
   final String? taskId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<QuickItemViewScreen> createState() =>
+      _QuickItemViewScreenState();
+}
+
+class _QuickItemViewScreenState extends ConsumerState<QuickItemViewScreen> {
+  bool _showZeroQty = false;
+
+  String _formatQty(num qty) {
+    if (qty % 1 == 0) return qty.toInt().toString();
+    return qty.toStringAsFixed(2);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
     final auth = ref.watch(authControllerProvider);
     final branches = ref.watch(branchesProvider).value;
     final selectedBranchId = ref.watch(selectedBranchIdProvider);
-    final branchId =
+    final userBranchId = auth.user?.branchId;
+    final preferredBranchId =
         selectedBranchId ??
-        auth.user?.branchId ??
-        (branches != null && branches.isNotEmpty ? branches.first.id : '1');
+        userBranchId ??
+        (branches != null && branches.isNotEmpty ? branches.first.id : null);
 
-    final batchesAsync = ref.watch(
-      itemBatchesProvider((itemId: item.id, branchId: branchId)),
+    final branchBatchesAsync = ref.watch(
+      itemBatchesByBranchProvider((
+        itemId: item.id,
+        preferredBranchId: preferredBranchId,
+      )),
     );
 
     return Scaffold(
@@ -44,7 +62,7 @@ class QuickItemViewScreen extends ConsumerWidget {
             icon: const Icon(Icons.qr_code_scanner_rounded, color: Colors.white),
             onPressed: () => context.push(
               '/scanner',
-              extra: {'mode': 'view', 'taskId': taskId},
+              extra: {'mode': 'view', 'taskId': widget.taskId},
             ),
           ),
         ],
@@ -94,7 +112,10 @@ class QuickItemViewScreen extends ConsumerWidget {
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 2),
-                            Text('Item ID: #${item.id}', style: AppTextStyles.caption.copyWith(fontSize: 11)),
+                            Text(
+                              'Item ID: #${item.id}',
+                              style: AppTextStyles.caption.copyWith(fontSize: 11),
+                            ),
                           ],
                         ),
                       ),
@@ -149,14 +170,54 @@ class QuickItemViewScreen extends ConsumerWidget {
                 ],
               ),
             ),
-            const SizedBox(height: AppSpacing.xl),
+            const SizedBox(height: AppSpacing.lg),
 
-            // 2. Batches & Expiry Information
-            Text('Batches & Expiry Dates', style: AppTextStyles.h3),
+            // 2. Branch-Wise Batches, Stock Qty & Expiry
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Branch-Wise Batches & Stock',
+                    style: AppTextStyles.h3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => setState(() => _showZeroQty = !_showZeroQty),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: _showZeroQty
+                          ? AppColors.primaryBlue.withValues(alpha: 0.1)
+                          : AppColors.surfaceAlt,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: _showZeroQty
+                            ? AppColors.primaryBlue
+                            : AppColors.border,
+                      ),
+                    ),
+                    child: Text(
+                      _showZeroQty ? 'Showing 0 qty' : 'Show 0 qty',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: _showZeroQty
+                            ? AppColors.primaryBlue
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: AppSpacing.sm),
-            batchesAsync.when(
-              data: (batches) {
-                if (batches.isEmpty) {
+            branchBatchesAsync.when(
+              data: (branchList) {
+                if (branchList.isEmpty) {
                   return AppCard(
                     padding: const EdgeInsets.all(AppSpacing.lg),
                     child: Row(
@@ -169,7 +230,7 @@ class QuickItemViewScreen extends ConsumerWidget {
                         const SizedBox(width: AppSpacing.sm),
                         Expanded(
                           child: Text(
-                            'No active batches found for this branch.',
+                            'No branch stock records found.',
                             style: AppTextStyles.caption,
                           ),
                         ),
@@ -177,75 +238,250 @@ class QuickItemViewScreen extends ConsumerWidget {
                     ),
                   );
                 }
-                return ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: batches.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
-                  itemBuilder: (context, index) {
-                    final b = batches[index];
-                    return AppCard(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+
+                return Column(
+                  children: branchList.map((branchGroup) {
+                    final isCurrentBranch =
+                        preferredBranchId != null &&
+                        branchGroup.branchId == preferredBranchId;
+                    final visibleBatches = _showZeroQty
+                        ? branchGroup.batches
+                        : branchGroup.batches
+                              .where((b) => (b.systemQty ?? 0) > 0)
+                              .toList();
+
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                      child: AppCard(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Branch Header Row
+                            Row(
                               children: [
-                                Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.layers_outlined,
-                                      size: 16,
-                                      color: AppColors.navy,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'Batch: ${b.batchNo}',
-                                      style: AppTextStyles.bodyStrong,
-                                    ),
-                                  ],
+                                Icon(
+                                  Icons.store_mall_directory_rounded,
+                                  size: 18,
+                                  color: isCurrentBranch
+                                      ? AppColors.primaryBlue
+                                      : AppColors.navy,
                                 ),
-                                if (b.expDate != null) ...[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Exp: ${b.expDate!.day}/${b.expDate!.month}/${b.expDate!.year}',
-                                    style: AppTextStyles.caption,
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          branchGroup.branchName,
+                                          style: AppTextStyles.bodyStrong.copyWith(
+                                            fontSize: 15,
+                                            color: AppColors.navy,
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      if (isCurrentBranch) ...[
+                                        const SizedBox(width: 6),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.infoBg,
+                                            borderRadius: BorderRadius.circular(10),
+                                          ),
+                                          child: const Text(
+                                            'Current',
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.primaryBlue,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
-                                ],
-                                if (b.rackSection != null) ...[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'Rack: ${b.rackSection}',
-                                    style: AppTextStyles.captionMuted,
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
                                   ),
-                                ],
+                                  decoration: BoxDecoration(
+                                    color: branchGroup.totalQty > 0
+                                        ? AppColors.successBg
+                                        : AppColors.surfaceAlt,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    'Total: ${_formatQty(branchGroup.totalQty)} qty',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: branchGroup.totalQty > 0
+                                          ? AppColors.success
+                                          : AppColors.textMuted,
+                                    ),
+                                  ),
+                                ),
                               ],
                             ),
-                          ),
-                          if (b.expDate != null)
-                            _ExpiryBadge(expDate: b.expDate!),
-                        ],
+                            const Divider(height: AppSpacing.md),
+                            if (visibleBatches.isEmpty)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                child: Text(
+                                  branchGroup.batches.isEmpty
+                                      ? 'No active batches in ${branchGroup.branchName}.'
+                                      : 'No in-stock batches (toggle "Show 0 qty" above to inspect exhausted batches).',
+                                  style: AppTextStyles.captionMuted,
+                                ),
+                              )
+                            else
+                              ListView.separated(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                itemCount: visibleBatches.length,
+                                separatorBuilder: (_, __) =>
+                                    const Divider(height: AppSpacing.sm),
+                                itemBuilder: (context, idx) {
+                                  final b = visibleBatches[idx];
+                                  final qty = b.systemQty ?? 0;
+                                  return Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 3,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  const Icon(
+                                                    Icons.layers_outlined,
+                                                    size: 15,
+                                                    color: AppColors.navy,
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Flexible(
+                                                    child: Text(
+                                                      'Batch: ${b.batchNo}',
+                                                      style: AppTextStyles
+                                                          .bodyStrong
+                                                          .copyWith(fontSize: 13),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Wrap(
+                                                spacing: 8,
+                                                children: [
+                                                  Text(
+                                                    b.expDate != null
+                                                        ? 'Exp: ${b.expDate!.day}/${b.expDate!.month}/${b.expDate!.year}'
+                                                        : 'Exp: -',
+                                                    style: AppTextStyles.caption,
+                                                  ),
+                                                  if (b.mrp != null && b.mrp! > 0)
+                                                    Text(
+                                                      'MRP: ₹${_formatQty(b.mrp!)}',
+                                                      style: AppTextStyles.caption,
+                                                    ),
+                                                  if (b.rackSection != null &&
+                                                      b.rackSection!.isNotEmpty)
+                                                    Text(
+                                                      'Rack: ${b.rackSection}',
+                                                      style: AppTextStyles
+                                                          .captionMuted,
+                                                    ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.end,
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 3,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: qty > 0
+                                                    ? AppColors.primaryBlue
+                                                          .withValues(
+                                                            alpha: 0.1,
+                                                          )
+                                                    : AppColors.surfaceAlt,
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                              ),
+                                              child: Text(
+                                                '${_formatQty(qty)} qty',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: qty > 0
+                                                      ? AppColors.primaryBlue
+                                                      : AppColors.textMuted,
+                                                ),
+                                              ),
+                                            ),
+                                            if (b.expDate != null) ...[
+                                              const SizedBox(height: 4),
+                                              _ExpiryBadge(expDate: b.expDate!),
+                                            ],
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                          ],
+                        ),
                       ),
                     );
-                  },
+                  }).toList(),
                 );
               },
               loading: () => const ShimmerListPlaceholder(itemCount: 2),
               error: (e, _) => ErrorState(message: e.toString()),
             ),
-            const SizedBox(height: AppSpacing.xxl),
+            const SizedBox(height: AppSpacing.lg),
 
             // 3. Quick Actions
             Text('Actions for this Product', style: AppTextStyles.h3),
             const SizedBox(height: AppSpacing.md),
             AppButton(
+              label: 'Stock & Expiry Check',
+              icon: Icons.fact_check_rounded,
+              onPressed: () {
+                context.push(
+                  '/stock-and-expiry',
+                  extra: {'item': item, 'batch': null, 'taskId': widget.taskId},
+                );
+              },
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppButton(
               label: 'Start Stock Count',
+              variant: AppButtonVariant.secondary,
               icon: Icons.inventory_2_outlined,
               onPressed: () {
                 context.push(
                   '/stock-count',
-                  extra: {'item': item, 'batch': null, 'taskId': taskId},
+                  extra: {'item': item, 'batch': null, 'taskId': widget.taskId},
                 );
               },
             ),
@@ -257,7 +493,7 @@ class QuickItemViewScreen extends ConsumerWidget {
               onPressed: () {
                 context.push(
                   '/expiry-check',
-                  extra: {'item': item, 'batch': null, 'taskId': taskId},
+                  extra: {'item': item, 'batch': null, 'taskId': widget.taskId},
                 );
               },
             ),
@@ -298,24 +534,20 @@ class _ExpiryBadge extends StatelessWidget {
     } else {
       bgColor = AppColors.successBg;
       textColor = AppColors.success;
-      label = 'Fresh';
+      label = '$days d left';
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusXl),
-        border: Border.all(
-          color: textColor.withValues(alpha: 0.22),
-          width: 1,
-        ),
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         label,
         style: TextStyle(
           color: textColor,
-          fontSize: 11,
+          fontSize: 10,
           fontWeight: FontWeight.w700,
         ),
       ),

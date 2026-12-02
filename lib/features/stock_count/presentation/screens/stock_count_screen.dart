@@ -15,23 +15,25 @@ import '../../../auth/state/auth_providers.dart';
 import '../../../dashboard/state/dashboard_providers.dart';
 import '../../../tasks/state/task_providers.dart';
 import '../../state/stock_count_providers.dart';
+import '../widgets/batch_selector_chips.dart';
 import '../widgets/blind_batch_summary.dart';
 import '../widgets/quantity_stepper.dart';
 
-/// Blind stock-count entry screen.
-/// Designed as a compact, 100% single-screen layout (zero scroll)
-/// with touch-friendly controls for fast handheld scanning.
+/// Blind stock-count entry screen (also powers combined Stock & Expiry mode
+/// when [requireExpiry] is true).
 class StockCountScreen extends ConsumerStatefulWidget {
   const StockCountScreen({
     super.key,
     required this.item,
     this.batch,
     this.taskId,
+    this.requireExpiry = false,
   });
 
   final ItemModel item;
   final BatchModel? batch;
   final String? taskId;
+  final bool requireExpiry;
 
   @override
   ConsumerState<StockCountScreen> createState() => _StockCountScreenState();
@@ -303,6 +305,16 @@ class _StockCountScreenState extends ConsumerState<StockCountScreen> {
       }
     }
 
+    if (widget.requireExpiry && _expDate == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Expiry date is required (format DDMMYYYY or MMYYYY).'),
+          backgroundColor: AppColors.critical,
+        ),
+      );
+      return;
+    }
+
     final controller = ref.read(observationSubmissionProvider.notifier);
     final taskBranchId = widget.taskId != null
         ? ref.read(taskByIdProvider(widget.taskId!)).value?.branchId
@@ -328,15 +340,16 @@ class _StockCountScreenState extends ConsumerState<StockCountScreen> {
     );
     if (!mounted) return;
     if (result != null) {
+      final flowMode = widget.requireExpiry ? 'stock_and_expiry' : 'stock_count';
       if (nextScan) {
         context.pushReplacement(
           '/scanner',
-          extra: {'mode': 'stock_count', 'taskId': widget.taskId},
+          extra: {'mode': flowMode, 'taskId': widget.taskId},
         );
       } else {
         context.pushReplacement(
           '/submission-confirmation',
-          extra: {'itemName': widget.item.name, 'type': 'stock_count'},
+          extra: {'itemName': widget.item.name, 'type': flowMode},
         );
       }
     }
@@ -346,10 +359,18 @@ class _StockCountScreenState extends ConsumerState<StockCountScreen> {
   Widget build(BuildContext context) {
     final submission = ref.watch(observationSubmissionProvider);
     final isSubmitting = submission.status == SubmissionStatus.submitting;
+    final taskBranchId = widget.taskId != null
+        ? ref.watch(taskByIdProvider(widget.taskId!)).value?.branchId
+        : null;
+    final branches = ref.watch(branchesProvider).value;
+    final branchId = taskBranchId ??
+        ref.watch(selectedBranchIdProvider) ??
+        ref.read(authControllerProvider).user?.branchId ??
+        (branches != null && branches.isNotEmpty ? branches.first.id : '1');
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Stock Count'),
+        title: Text(widget.requireExpiry ? 'Stock & Expiry' : 'Stock Count'),
         actions: [
           // Compact Blind Count Mode Badge
           Container(
@@ -491,15 +512,33 @@ class _StockCountScreenState extends ConsumerState<StockCountScreen> {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'Batch & Expiry Date (Optional)',
+                        widget.requireExpiry
+                            ? 'Batch & Expiry Date *'
+                            : 'Batch & Expiry Date (Optional)',
                         style: AppTextStyles.label.copyWith(fontSize: 12),
                       ),
                     ],
                   ),
                   const SizedBox(height: 8),
+                  BatchSelectorChips(
+                    itemId: widget.item.id,
+                    branchId: branchId,
+                    selectedBatchNo: _batchController.text,
+                    onSelected: (b) {
+                      setState(() {
+                        _batchController.text = b.batchNo;
+                        if (b.expDate != null && _dateController.text.trim().isEmpty) {
+                          _expDate = b.expDate;
+                          _dateController.text = _formatDisplayDate(b.expDate!);
+                          _dateParseError = null;
+                        }
+                      });
+                    },
+                  ),
                   // Batch input
                   TextField(
                     controller: _batchController,
+                    onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       isDense: true,
                       labelText: 'Batch Number (Optional)',
@@ -521,7 +560,9 @@ class _StockCountScreenState extends ConsumerState<StockCountScreen> {
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
                       isDense: true,
-                      labelText: 'Observed Expiry Date (Optional)',
+                      labelText: widget.requireExpiry
+                          ? 'Observed Expiry Date *'
+                          : 'Observed Expiry Date (Optional)',
                       hintText: 'DDMMYYYY (e.g. 15102026) or MMYYYY',
                       helperText: _expDate != null
                           ? 'Valid date: ${_formatDisplayDate(_expDate!)}'

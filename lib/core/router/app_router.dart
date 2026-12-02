@@ -159,6 +159,22 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
+        path: '/stock-and-expiry',
+        builder: (c, s) {
+          final extra = s.extra is Map ? s.extra as Map : null;
+          final item = extra?['item'] as ItemModel?;
+          if (item == null) {
+            return const DashboardScreen();
+          }
+          return StockCountScreen(
+            item: item,
+            batch: extra?['batch'] as BatchModel?,
+            taskId: extra?['taskId'] as String?,
+            requireExpiry: true,
+          );
+        },
+      ),
+      GoRoute(
         path: '/quick-item-view',
         builder: (c, s) {
           final extra = s.extra is Map ? s.extra as Map : null;

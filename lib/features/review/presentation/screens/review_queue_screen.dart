@@ -118,7 +118,12 @@ class _ReviewQueueScreenState extends ConsumerState<ReviewQueueScreen> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    obs.type == 'stock_count' ? 'Stock Count' : 'Expiry Check',
+                                    obs.type == 'stock_count'
+                                        ? (obs.expDateObserved != null &&
+                                                  obs.supplierId == null
+                                              ? 'Stock & Expiry'
+                                              : 'Stock Count')
+                                        : 'Expiry Check',
                                     style: AppTextStyles.caption.copyWith(
                                       fontSize: 11,
                                       color: AppColors.primaryBlue,

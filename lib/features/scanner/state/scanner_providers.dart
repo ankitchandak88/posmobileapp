@@ -28,3 +28,14 @@ final itemBatchesProvider = FutureProvider.autoDispose
           .read(itemRepositoryProvider)
           .batches(itemId: args.itemId, branchId: args.branchId);
     });
+
+final itemBatchesByBranchProvider = FutureProvider.autoDispose
+    .family<List<BranchBatchesModel>, ({String itemId, String? preferredBranchId})>((
+      ref,
+      args,
+    ) async {
+      return ref.read(itemRepositoryProvider).batchesByBranch(
+            itemId: args.itemId,
+            preferredBranchId: args.preferredBranchId,
+          );
+    });

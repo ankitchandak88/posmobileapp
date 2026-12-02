@@ -359,6 +359,7 @@ class FakeObservationRepository extends ObservationRepository {
   Future<ObservationModel> approve(
     String id, {
     num? approvedQty,
+    DateTime? expDateObserved,
     String? remarks,
   }) async {
     reviewCalls.add('approve:$id:$approvedQty');
@@ -531,12 +532,33 @@ class FakeItemRepository extends ItemRepository {
 
   /// Keyed by item id; defaults to no batches (picker shows no batch option).
   Map<String, List<BatchModel>> batchesByItem = {};
+  Map<String, List<BranchBatchesModel>> branchBatchesByItem = {};
 
   @override
   Future<List<BatchModel>> batches({
     required String itemId,
     required String branchId,
   }) async => batchesByItem[itemId] ?? const [];
+
+  @override
+  Future<List<BranchBatchesModel>> batchesByBranch({
+    required String itemId,
+    String? preferredBranchId,
+  }) async {
+    final explicit = branchBatchesByItem[itemId];
+    if (explicit != null) return explicit;
+    final legacy = batchesByItem[itemId] ?? const [];
+    if (legacy.isEmpty) return const [];
+    final total = legacy.fold<num>(0, (acc, b) => acc + (b.systemQty ?? 0));
+    return [
+      BranchBatchesModel(
+        branchId: preferredBranchId ?? '1',
+        branchName: 'Main Branch',
+        totalQty: total,
+        batches: legacy,
+      ),
+    ];
+  }
 }
 
 /// Fake for the expiry-bucket settings screen's PUT /v1/expiry-buckets/settings.

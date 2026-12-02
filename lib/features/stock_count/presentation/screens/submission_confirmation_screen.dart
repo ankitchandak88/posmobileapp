@@ -62,7 +62,7 @@ class _SubmissionConfirmationScreenState
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                '${type == 'inward' ? 'Supplier inward entry' : (type == 'stock_count' ? 'Stock count' : 'Expiry check')} for "$itemName" has been submitted and is pending approval in POS.',
+                '${type == 'inward' ? 'Supplier inward entry' : (type == 'stock_and_expiry' ? 'Stock & expiry check' : (type == 'stock_count' ? 'Stock count' : 'Expiry check'))} for "$itemName" has been submitted and is pending approval in POS.',
                 style: AppTextStyles.caption,
                 textAlign: TextAlign.center,
               ),

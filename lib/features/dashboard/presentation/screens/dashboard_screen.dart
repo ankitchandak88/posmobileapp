@@ -287,6 +287,16 @@ class DashboardScreen extends ConsumerWidget {
                           ),
                         ),
                         _DashboardTile(
+                          label: 'Stock & Expiry',
+                          subtitle: 'Count qty & verify expiry',
+                          icon: Icons.fact_check_outlined,
+                          color: AppColors.primaryBlue,
+                          onTap: () => context.push(
+                            '/scanner',
+                            extra: {'mode': 'stock_and_expiry'},
+                          ),
+                        ),
+                        _DashboardTile(
                           label: 'Supplier Inward',
                           subtitle: 'Receive & add stock',
                           icon: Icons.local_shipping_rounded,

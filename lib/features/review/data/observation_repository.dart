@@ -204,6 +204,7 @@ class ObservationRepository {
   Future<ObservationModel> approve(
     String id, {
     num? approvedQty,
+    DateTime? expDateObserved,
     String? remarks,
   }) async {
     final response = await _apiClient.request(
@@ -211,6 +212,7 @@ class ObservationRepository {
       method: 'POST',
       data: {
         if (approvedQty != null) 'approved_qty': approvedQty,
+        if (expDateObserved != null) 'exp_date_observed': _ymd(expDateObserved),
         'remarks': remarks,
       },
     );

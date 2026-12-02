@@ -69,6 +69,24 @@ class ItemRepository {
         .map((e) => BatchModel.fromJson(e as Map<String, dynamic>))
         .toList();
   }
+
+  /// Returns branch-wise batches with live remaining quantities across active
+  /// branches for Quick Item View.
+  Future<List<BranchBatchesModel>> batchesByBranch({
+    required String itemId,
+    String? preferredBranchId,
+  }) async {
+    final response = await _apiClient.request(
+      ApiConstants.itemBatchesByBranch(itemId),
+      queryParameters: {
+        if (preferredBranchId != null) 'preferred_branch_id': preferredBranchId,
+      },
+    );
+    final list = _extractList(response.data);
+    return list
+        .map((e) => BranchBatchesModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
 }
 
 /// The API always wraps list responses as `{"data": [...]}`; `response.data`

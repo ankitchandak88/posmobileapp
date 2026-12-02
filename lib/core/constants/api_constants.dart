@@ -44,6 +44,8 @@ class ApiConstants {
   static const String itemsSearch = '/items/search';
   static String itemBarcode(String code) => '/items/barcode/$code';
   static String itemBatches(String itemId) => '/items/$itemId/batches';
+  static String itemBatchesByBranch(String itemId) =>
+      '/items/$itemId/batches-by-branch';
 
   // Tasks
   static const String tasks = '/tasks';

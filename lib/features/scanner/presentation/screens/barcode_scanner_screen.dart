@@ -137,6 +137,11 @@ class _BarcodeScannerScreenState extends ConsumerState<BarcodeScannerScreen>
         '/expiry-check',
         extra: {'item': item, 'batch': null, 'taskId': widget.taskId},
       );
+    } else if (widget.mode == 'stock_and_expiry') {
+      await context.push(
+        '/stock-and-expiry',
+        extra: {'item': item, 'batch': null, 'taskId': widget.taskId},
+      );
     } else if (widget.mode == 'view') {
       await context.push(
         '/quick-item-view',
@@ -154,15 +159,17 @@ class _BarcodeScannerScreenState extends ConsumerState<BarcodeScannerScreen>
   Widget build(BuildContext context) {
     final title = widget.mode == 'expiry_check'
         ? 'Scan — Expiry Check'
-        : (widget.mode == 'stock_count'
-              ? 'Scan — Stock Count'
-              : (widget.mode == 'purchase'
-                    ? 'Scan — Purchase Lookup'
-                    : (widget.mode == 'view'
-                          ? 'Scan — Item View'
-                          : (widget.mode == 'inward'
-                                ? 'Scan — Inward Stock'
-                                : 'Scan Barcode'))));
+        : (widget.mode == 'stock_and_expiry'
+              ? 'Scan — Stock & Expiry'
+              : (widget.mode == 'stock_count'
+                    ? 'Scan — Stock Count'
+                    : (widget.mode == 'purchase'
+                          ? 'Scan — Purchase Lookup'
+                          : (widget.mode == 'view'
+                                ? 'Scan — Item View'
+                                : (widget.mode == 'inward'
+                                      ? 'Scan — Inward Stock'
+                                      : 'Scan Barcode')))));
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(

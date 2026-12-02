@@ -47,6 +47,7 @@ class _ObservationDetailScreenState
   /// this defaulted to 0, which would have posted a correction setting the
   /// item's stock to zero.
   late final TextEditingController _approvedQtyController;
+  DateTime? _approvedExpDate;
   bool _acting = false;
 
   @override
@@ -57,7 +58,20 @@ class _ObservationDetailScreenState
     _approvedQtyController = TextEditingController(
       text: qty == null ? '' : (qty % 1 == 0 ? qty.toInt().toString() : '$qty'),
     );
+    _approvedExpDate = widget.observation.expDateObserved;
     _loadDetail();
+  }
+
+  Future<void> _pickApprovedExpDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _approvedExpDate ?? DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2045),
+    );
+    if (picked != null && mounted) {
+      setState(() => _approvedExpDate = picked);
+    }
   }
 
   Future<void> _loadDetail() async {
@@ -217,7 +231,11 @@ class _ObservationDetailScreenState
                   const SizedBox(height: AppSpacing.md),
                   _row(
                     'Type',
-                    obs.type == 'stock_count' ? 'Stock Count' : 'Expiry Check',
+                    obs.type == 'stock_count'
+                        ? (obs.expDateObserved != null && obs.supplierId == null
+                              ? 'Stock & Expiry'
+                              : 'Stock Count')
+                        : 'Expiry Check',
                   ),
                   _row('Branch', obs.branchName ?? obs.branchId),
                   _row('Batch', obs.batchNo ?? '-'),
@@ -334,6 +352,57 @@ class _ObservationDetailScreenState
                   onChanged: (_) => setState(() {}),
                 ),
               ],
+              if (obs.expDateObserved != null || obs.type == 'expiry_check') ...[
+                const SizedBox(height: AppSpacing.md),
+                InkWell(
+                  onTap: _pickApprovedExpDate,
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceAlt,
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.event_available_rounded,
+                          color: AppColors.primaryBlue,
+                          size: 20,
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Verified Expiry Date',
+                                style: AppTextStyles.caption,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _approvedExpDate != null
+                                    ? '${_approvedExpDate!.day}/${_approvedExpDate!.month}/${_approvedExpDate!.year}'
+                                    : 'Tap to select expiry date',
+                                style: AppTextStyles.bodyStrong,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.edit_calendar_outlined,
+                          color: AppColors.primaryBlue,
+                          size: 18,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: AppSpacing.xl),
               AppButton(
                 label: 'Approve',
@@ -349,6 +418,7 @@ class _ObservationDetailScreenState
                           approvedQty: obs.type == 'stock_count'
                               ? _approvedQty!
                               : null,
+                          expDateObserved: _approvedExpDate,
                           remarks: _remarksController.text.trim().isEmpty
                               ? null
                               : _remarksController.text.trim(),

@@ -14,6 +14,7 @@ import '../../../auth/state/auth_providers.dart';
 import '../../../dashboard/state/dashboard_providers.dart';
 import '../../../tasks/state/task_providers.dart';
 import '../../../stock_count/state/stock_count_providers.dart';
+import '../../../stock_count/presentation/widgets/batch_selector_chips.dart';
 
 /// Expiry verification entry: optional batch, manual date (DDMMYYYY or MMYYYY) or picker, optional photo evidence.
 /// Styled in high-density single-screen handheld layout matching StockCountScreen.
@@ -339,6 +340,14 @@ class _ExpiryVerificationScreenState
   Widget build(BuildContext context) {
     final submission = ref.watch(observationSubmissionProvider);
     final isSubmitting = submission.status == SubmissionStatus.submitting;
+    final taskBranchId = widget.taskId != null
+        ? ref.watch(taskByIdProvider(widget.taskId!)).value?.branchId
+        : null;
+    final branches = ref.watch(branchesProvider).value;
+    final branchId = taskBranchId ??
+        ref.watch(selectedBranchIdProvider) ??
+        ref.read(authControllerProvider).user?.branchId ??
+        (branches != null && branches.isNotEmpty ? branches.first.id : '1');
 
     return Scaffold(
       appBar: AppBar(
@@ -400,9 +409,25 @@ class _ExpiryVerificationScreenState
                     style: AppTextStyles.label.copyWith(fontSize: 12),
                   ),
                   const SizedBox(height: 8),
+                  BatchSelectorChips(
+                    itemId: widget.item.id,
+                    branchId: branchId,
+                    selectedBatchNo: _batchController.text,
+                    onSelected: (b) {
+                      setState(() {
+                        _batchController.text = b.batchNo;
+                        if (b.expDate != null && _dateController.text.trim().isEmpty) {
+                          _expDate = b.expDate;
+                          _dateController.text = _formatDisplayDate(b.expDate!);
+                          _dateParseError = null;
+                        }
+                      });
+                    },
+                  ),
                   // Batch input (NOT COMPULSORY / OPTIONAL)
                   TextField(
                     controller: _batchController,
+                    onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       isDense: true,
                       labelText: 'Batch Number (Optional)',

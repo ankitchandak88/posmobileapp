@@ -66,34 +66,71 @@ class ItemModel {
 class BatchModel {
   BatchModel({
     required this.batchNo,
+    this.rawBatchNo,
     this.expDate,
     this.systemQty,
     this.hasSystemQty = false,
     this.rackSection,
+    this.mrp,
+    this.sellPrice,
   });
 
   final String batchNo;
+  final String? rawBatchNo;
   final DateTime? expDate;
 
-  /// Only meaningful when [hasSystemQty] is true (Manager/Owner response).
+  /// Only meaningful when [hasSystemQty] is true (Manager/Owner response or Quick Item View).
   final num? systemQty;
 
   /// True only if the server response actually included the `remaining_qty`
-  /// key. Staff responses must have this false.
+  /// key. Staff responses on blind-count endpoints must have this false.
   final bool hasSystemQty;
 
   final String? rackSection;
+  final num? mrp;
+  final num? sellPrice;
 
   factory BatchModel.fromJson(Map<String, dynamic> json) {
     final hasKey = json.containsKey('remaining_qty');
     return BatchModel(
       batchNo: json['batch_no'] as String? ?? '-',
+      rawBatchNo: json['raw_batch_no'] as String?,
       expDate: json['exp_date'] != null
           ? DateTime.tryParse(json['exp_date'] as String)
           : null,
       systemQty: hasKey ? parseNum(json['remaining_qty']) : null,
       hasSystemQty: hasKey && json['remaining_qty'] != null,
       rackSection: json['rack_section'] as String?,
+      mrp: parseNum(json['mrp']),
+      sellPrice: parseNum(json['sell_price']),
+    );
+  }
+}
+
+/// Branch-grouped batch stock returned by `GET /items/{item}/batches-by-branch`
+/// for Quick Item View.
+class BranchBatchesModel {
+  BranchBatchesModel({
+    required this.branchId,
+    required this.branchName,
+    required this.totalQty,
+    required this.batches,
+  });
+
+  final String branchId;
+  final String branchName;
+  final num totalQty;
+  final List<BatchModel> batches;
+
+  factory BranchBatchesModel.fromJson(Map<String, dynamic> json) {
+    final rawBatches = json['batches'] as List<dynamic>? ?? const [];
+    return BranchBatchesModel(
+      branchId: json['branch_id'].toString(),
+      branchName: json['branch_name'] as String? ?? 'Branch',
+      totalQty: parseNum(json['total_qty']) ?? 0,
+      batches: rawBatches
+          .map((e) => BatchModel.fromJson(e as Map<String, dynamic>))
+          .toList(),
     );
   }
 }

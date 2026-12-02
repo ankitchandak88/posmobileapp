@@ -550,4 +550,77 @@ void main() {
       expect(find.text('Recount History'), findsNothing);
     });
   });
+
+  group('Combined Stock & Expiry mode + BatchSelectorChips', () {
+    testWidgets('requireExpiry rejects save without expiry date, and submits when both qty and expiry are entered', (
+      tester,
+    ) async {
+      useTallViewport(tester);
+      final obsRepo = FakeObservationRepository();
+      final itemsRepo = FakeItemRepository()
+        ..batchesByItem = {
+          '100': [
+            BatchModel(
+              batchNo: 'CHIP-01',
+              expDate: DateTime(2027, 5, 20),
+              systemQty: 99,
+              hasSystemQty: false,
+            ),
+          ],
+        };
+
+      await pumpScreen(
+        tester,
+        StockCountScreen(item: item, taskId: '7', requireExpiry: true),
+        user: staffUser,
+        observations: obsRepo,
+        items: itemsRepo,
+      );
+
+      expect(find.text('Stock & Expiry'), findsOneWidget);
+
+      // Tap batch selector chip (should fill batch without showing system qty)
+      expect(find.textContaining('CHIP-01'), findsOneWidget);
+      expect(find.textContaining('99'), findsNothing);
+      await tester.tap(find.textContaining('CHIP-01'));
+      await tester.pumpAndSettle();
+
+      // Enter physical qty = 10
+      for (var i = 0; i < 10; i++) {
+        await tester.tap(find.byIcon(Icons.add));
+        await tester.pump();
+      }
+
+      // Clear pre-filled date so we test mandatory expiry check
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Observed Expiry Date *'),
+        '',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Save & Finish'));
+      await tester.pumpAndSettle();
+
+      expect(obsRepo.submitCalls, isEmpty);
+      expect(find.textContaining('Expiry date is required'), findsOneWidget);
+
+      // Now enter expiry date and save
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Observed Expiry Date *'),
+        '15112027',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Save & Finish'));
+      await tester.pumpAndSettle();
+
+      expect(obsRepo.submitCalls, hasLength(1));
+      final call = obsRepo.submitCalls.single;
+      expect(call.type, 'stock_count');
+      expect(call.physicalQty, 10);
+      expect(call.batchNo, 'CHIP-01');
+      expect(call.expDateObserved, DateTime(2027, 11, 15));
+      expect(find.textContaining('ROUTE:/submission-confirmation'), findsOneWidget);
+    });
+  });
 }
