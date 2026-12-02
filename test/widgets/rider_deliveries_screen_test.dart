@@ -328,4 +328,52 @@ void main() {
     expect(find.text('Bill #BILL-201'), findsNothing);
     expect(find.text('Bill #BILL-202'), findsOneWidget);
   });
+
+  testWidgets('Completed COD order displays CASH RECEIVED instead of CASH TO COLLECT', (tester) async {
+    useTallViewport(tester);
+    final codOrders = [
+      riderOrderFixture(
+        id: 301,
+        invoiceNo: 'BILL-301',
+        status: 'out_for_delivery',
+        statusLabel: 'Out for Delivery',
+        totalAmount: 1275.0,
+        paymentStatus: 'cash',
+        customerName: 'Jayshree Vidhani',
+        startingKm: 53593.0,
+      ),
+      riderOrderFixture(
+        id: 302,
+        invoiceNo: 'BILL-302',
+        status: 'completed',
+        statusLabel: 'Completed',
+        totalAmount: 1275.0,
+        paymentStatus: 'cash',
+        customerName: 'Completed COD Customer',
+        startingKm: 53593.0,
+        endingKm: 53600.0,
+      ),
+    ];
+    final repo = FakeRiderOrderRepository(initialOrders: codOrders);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          riderOrderRepositoryProvider.overrideWithValue(repo),
+          authControllerProvider.overrideWith(
+            (ref) => FakeAuthController(riderUser),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const RiderDeliveriesScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Active out_for_delivery order shows CASH TO COLLECT, completed order shows CASH RECEIVED
+    expect(find.text('CASH TO COLLECT'), findsOneWidget);
+    expect(find.text('CASH RECEIVED'), findsOneWidget);
+  });
 }

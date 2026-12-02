@@ -59,10 +59,28 @@ class RiderOrderModel {
   bool get isRescheduled => status == 'rescheduled';
   bool get isCancelled => status == 'cancelled';
 
-  bool get isPaidOnline => paymentStatus.toLowerCase() == 'online';
+  bool get isPaidOnline {
+    final p = paymentStatus.toLowerCase().trim();
+    return p == 'online' ||
+        p == 'paid' ||
+        p == 'upi' ||
+        p == 'prepaid' ||
+        p == 'card';
+  }
+
   bool get isCashOnDelivery =>
       paymentStatus.toLowerCase() == 'cash' ||
       paymentStatus.toLowerCase() == 'pending';
+
+  bool get isCashCollected {
+    final p = paymentStatus.toLowerCase().trim();
+    return !isPaidOnline &&
+        (isDelivered ||
+            p == 'collected' ||
+            p == 'cash_collected' ||
+            p == 'cash_received' ||
+            p == 'received');
+  }
 
   String get fullAddress {
     final parts = <String>[];

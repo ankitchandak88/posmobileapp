@@ -125,6 +125,28 @@ void main() {
       expect(json['starting_km'], 1500.0);
       expect(json['ending_km'], 1512.5);
     });
+
+    test('marks cash order as isCashCollected once delivered/completed', () {
+      const activeCod = RiderOrderModel(
+        id: 60,
+        invoiceNo: 'BILL-60',
+        status: 'out_for_delivery',
+        statusLabel: 'Out for Delivery',
+        totalAmount: 1275.0,
+        paymentStatus: 'cash',
+        customerName: 'Jayshree',
+        customerPhone: '9427034706',
+      );
+      expect(activeCod.isCashCollected, isFalse);
+
+      final completedCod = activeCod.copyWith(
+        status: 'completed',
+        statusLabel: 'Completed',
+      );
+      expect(completedCod.isDelivered, isTrue);
+      expect(completedCod.isCashCollected, isTrue);
+      expect(completedCod.isPaidOnline, isFalse);
+    });
   });
 }
 

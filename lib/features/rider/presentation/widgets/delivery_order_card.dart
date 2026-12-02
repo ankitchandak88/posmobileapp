@@ -183,25 +183,48 @@ class DeliveryOrderCard extends StatelessWidget {
                       color: AppColors.textPrimary,
                     ),
                   ),
-                  Container(
-                    margin: const EdgeInsets.only(top: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: order.isPaidOnline
-                          ? AppColors.successBg
-                          : AppColors.warningBg,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      order.isPaidOnline ? 'PAID ONLINE' : 'CASH TO COLLECT',
-                      style: TextStyle(
-                        color: order.isPaidOnline
-                            ? AppColors.success
-                            : AppColors.warning,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                  Builder(
+                    builder: (_) {
+                      final String payLabel;
+                      final Color payBg;
+                      final Color payFg;
+                      if (order.isPaidOnline) {
+                        payLabel = 'PAID ONLINE';
+                        payBg = AppColors.successBg;
+                        payFg = AppColors.success;
+                      } else if (order.isCashCollected) {
+                        payLabel = 'CASH RECEIVED';
+                        payBg = AppColors.successBg;
+                        payFg = AppColors.success;
+                      } else if (order.isCancelled) {
+                        payLabel = 'CANCELLED';
+                        payBg = AppColors.criticalBg;
+                        payFg = AppColors.critical;
+                      } else {
+                        payLabel = 'CASH TO COLLECT';
+                        payBg = AppColors.warningBg;
+                        payFg = AppColors.warning;
+                      }
+                      return Container(
+                        margin: const EdgeInsets.only(top: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: payBg,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          payLabel,
+                          style: TextStyle(
+                            color: payFg,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),
