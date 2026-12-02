@@ -99,7 +99,7 @@ class _QuantityStepperState extends State<QuantityStepper> {
                   child: TextField(
                     controller: _controller,
                     focusNode: _focusNode,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    keyboardType: TextInputType.number,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 32,
@@ -118,7 +118,7 @@ class _QuantityStepperState extends State<QuantityStepper> {
                       contentPadding: EdgeInsets.symmetric(vertical: 2),
                     ),
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                      FilteringTextInputFormatter.digitsOnly,
                     ],
                     onChanged: (text) {
                       final trimmed = text.trim();

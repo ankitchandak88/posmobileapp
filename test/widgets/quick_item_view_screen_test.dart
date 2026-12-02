@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:urban_pets_verify/features/scanner/presentation/screens/quick_item_view_screen.dart';
 import 'package:urban_pets_verify/shared/models/models.dart';
@@ -122,5 +123,44 @@ void main() {
 
     expect(find.text('Batch: OLD-0'), findsOneWidget);
     expect(find.text('0 qty'), findsOneWidget);
+  });
+
+  testWidgets('QuickItemViewScreen handles narrow 320px screen with long names without overflow', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final itemsRepo = FakeItemRepository()
+      ..branchBatchesByItem = {
+        '101': [
+          BranchBatchesModel(
+            branchId: '1',
+            branchName: 'Ahmedabad Super Long Branch Name Motera Flagship',
+            totalQty: 1500,
+            batches: [
+              BatchModel(
+                batchNo: 'VERY-LONG-BATCH-IDENTIFIER-2026-9999',
+                expDate: DateTime.now().add(const Duration(days: 45)),
+                systemQty: 1500,
+                hasSystemQty: true,
+                mrp: 1999,
+              ),
+            ],
+          ),
+        ],
+      };
+
+    await pumpScreen(
+      tester,
+      QuickItemViewScreen(item: testItem),
+      user: staffUser,
+      items: itemsRepo,
+    );
+
+    expect(find.text('Total: 1500 qty'), findsOneWidget);
+    expect(find.text('1500 qty'), findsOneWidget);
   });
 }

@@ -59,7 +59,10 @@ class _QuickItemViewScreenState extends ConsumerState<QuickItemViewScreen> {
         actions: [
           IconButton(
             tooltip: 'Scan Another Barcode',
-            icon: const Icon(Icons.qr_code_scanner_rounded, color: Colors.white),
+            icon: const Icon(
+              Icons.qr_code_scanner_rounded,
+              color: Colors.white,
+            ),
             onPressed: () => context.push(
               '/scanner',
               extra: {'mode': 'view', 'taskId': widget.taskId},
@@ -107,14 +110,18 @@ class _QuickItemViewScreenState extends ConsumerState<QuickItemViewScreen> {
                           children: [
                             Text(
                               item.name,
-                              style: AppTextStyles.bodyStrong.copyWith(fontSize: 15),
+                              style: AppTextStyles.bodyStrong.copyWith(
+                                fontSize: 15,
+                              ),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
                             const SizedBox(height: 2),
                             Text(
                               'Item ID: #${item.id}',
-                              style: AppTextStyles.caption.copyWith(fontSize: 11),
+                              style: AppTextStyles.caption.copyWith(
+                                fontSize: 11,
+                              ),
                             ),
                           ],
                         ),
@@ -142,7 +149,10 @@ class _QuickItemViewScreenState extends ConsumerState<QuickItemViewScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Barcode / EAN', style: AppTextStyles.caption),
+                              Text(
+                                'Barcode / EAN',
+                                style: AppTextStyles.caption,
+                              ),
                               const SizedBox(height: 2),
                               Text(item.barcode!, style: AppTextStyles.barcode),
                             ],
@@ -188,7 +198,10 @@ class _QuickItemViewScreenState extends ConsumerState<QuickItemViewScreen> {
                   borderRadius: BorderRadius.circular(14),
                   onTap: () => setState(() => _showZeroQty = !_showZeroQty),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: _showZeroQty
                           ? AppColors.primaryBlue.withValues(alpha: 0.1)
@@ -269,20 +282,21 @@ class _QuickItemViewScreenState extends ConsumerState<QuickItemViewScreen> {
                                 ),
                                 const SizedBox(width: 6),
                                 Expanded(
-                                  child: Row(
+                                  child: Wrap(
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    spacing: 6,
+                                    runSpacing: 4,
                                     children: [
-                                      Flexible(
-                                        child: Text(
-                                          branchGroup.branchName,
-                                          style: AppTextStyles.bodyStrong.copyWith(
-                                            fontSize: 15,
-                                            color: AppColors.navy,
-                                          ),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
+                                      Text(
+                                        branchGroup.branchName,
+                                        style: AppTextStyles.bodyStrong
+                                            .copyWith(
+                                              fontSize: 15,
+                                              color: AppColors.navy,
+                                            ),
                                       ),
-                                      if (isCurrentBranch) ...[
-                                        const SizedBox(width: 6),
+                                      if (isCurrentBranch)
                                         Container(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 6,
@@ -290,7 +304,9 @@ class _QuickItemViewScreenState extends ConsumerState<QuickItemViewScreen> {
                                           ),
                                           decoration: BoxDecoration(
                                             color: AppColors.infoBg,
-                                            borderRadius: BorderRadius.circular(10),
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
                                           ),
                                           child: const Text(
                                             'Current',
@@ -301,10 +317,10 @@ class _QuickItemViewScreenState extends ConsumerState<QuickItemViewScreen> {
                                             ),
                                           ),
                                         ),
-                                      ],
                                     ],
                                   ),
                                 ),
+                                const SizedBox(width: AppSpacing.xs),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 10,
@@ -332,7 +348,9 @@ class _QuickItemViewScreenState extends ConsumerState<QuickItemViewScreen> {
                             const Divider(height: AppSpacing.md),
                             if (visibleBatches.isEmpty)
                               Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                ),
                                 child: Text(
                                   branchGroup.batches.isEmpty
                                       ? 'No active batches in ${branchGroup.branchName}.'
@@ -372,9 +390,14 @@ class _QuickItemViewScreenState extends ConsumerState<QuickItemViewScreen> {
                                                   Flexible(
                                                     child: Text(
                                                       'Batch: ${b.batchNo}',
+                                                      maxLines: 2,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
                                                       style: AppTextStyles
                                                           .bodyStrong
-                                                          .copyWith(fontSize: 13),
+                                                          .copyWith(
+                                                            fontSize: 13,
+                                                          ),
                                                     ),
                                                   ),
                                                 ],
@@ -387,12 +410,15 @@ class _QuickItemViewScreenState extends ConsumerState<QuickItemViewScreen> {
                                                     b.expDate != null
                                                         ? 'Exp: ${b.expDate!.day}/${b.expDate!.month}/${b.expDate!.year}'
                                                         : 'Exp: -',
-                                                    style: AppTextStyles.caption,
+                                                    style:
+                                                        AppTextStyles.caption,
                                                   ),
-                                                  if (b.mrp != null && b.mrp! > 0)
+                                                  if (b.mrp != null &&
+                                                      b.mrp! > 0)
                                                     Text(
                                                       'MRP: ₹${_formatQty(b.mrp!)}',
-                                                      style: AppTextStyles.caption,
+                                                      style:
+                                                          AppTextStyles.caption,
                                                     ),
                                                   if (b.rackSection != null &&
                                                       b.rackSection!.isNotEmpty)
@@ -406,6 +432,7 @@ class _QuickItemViewScreenState extends ConsumerState<QuickItemViewScreen> {
                                             ],
                                           ),
                                         ),
+                                        const SizedBox(width: AppSpacing.sm),
                                         Column(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.end,
@@ -456,7 +483,15 @@ class _QuickItemViewScreenState extends ConsumerState<QuickItemViewScreen> {
                 );
               },
               loading: () => const ShimmerListPlaceholder(itemCount: 2),
-              error: (e, _) => ErrorState(message: e.toString()),
+              error: (e, _) => ErrorState(
+                message: e.toString(),
+                onRetry: () => ref.invalidate(
+                  itemBatchesByBranchProvider((
+                    itemId: item.id,
+                    preferredBranchId: preferredBranchId,
+                  )),
+                ),
+              ),
             ),
             const SizedBox(height: AppSpacing.lg),
 

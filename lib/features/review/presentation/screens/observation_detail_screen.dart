@@ -81,6 +81,13 @@ class _ObservationDetailScreenState
           .show(widget.observation.id);
       if (mounted) {
         setState(() {
+          _approvedExpDate ??= full.expDateObserved;
+          if (_approvedQtyController.text.trim().isEmpty &&
+              full.physicalQty != null) {
+            final q = full.physicalQty!;
+            _approvedQtyController.text =
+                q % 1 == 0 ? q.toInt().toString() : q.round().toString();
+          }
           if (widget.observation.itemId == '-') {
             _detail = full;
           } else {
@@ -92,6 +99,8 @@ class _ObservationDetailScreenState
               itemName: widget.observation.itemName,
               branchId: widget.observation.branchId,
               branchName: widget.observation.branchName,
+              supplierId: full.supplierId ?? widget.observation.supplierId,
+              supplierName: full.supplierName ?? widget.observation.supplierName,
               batchNo: widget.observation.batchNo,
               expDateObserved: widget.observation.expDateObserved,
               physicalQty: widget.observation.physicalQty,
@@ -346,9 +355,8 @@ class _ObservationDetailScreenState
                   hintText: obs.physicalQty == null
                       ? 'Enter the verified quantity to approve'
                       : null,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                   onChanged: (_) => setState(() {}),
                 ),
               ],
