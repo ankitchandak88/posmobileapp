@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:urban_pets_verify/core/theme/app_theme.dart';
 import 'package:urban_pets_verify/features/auth/state/auth_providers.dart';
 import 'package:urban_pets_verify/features/rider/data/rider_order_model.dart';
+import 'package:urban_pets_verify/features/rider/data/vehicle_model.dart';
 import 'package:urban_pets_verify/features/rider/presentation/screens/rider_deliveries_screen.dart';
 import 'package:urban_pets_verify/features/rider/state/rider_order_providers.dart';
 
@@ -375,5 +376,91 @@ void main() {
     // Active out_for_delivery order shows CASH TO COLLECT, completed order shows CASH RECEIVED
     expect(find.text('CASH TO COLLECT'), findsOneWidget);
     expect(find.text('CASH RECEIVED'), findsOneWidget);
+  });
+
+  testWidgets('VehicleSelectionSheet shows only vehicles matching branch (Motera vs Satellite)', (tester) async {
+    useTallViewport(tester);
+    final branchOrders = [
+      riderOrderFixture(
+        id: 401,
+        invoiceNo: 'BILL-MOTERA',
+        status: 'assigned',
+        branchId: 2,
+        branchTitle: 'Motera',
+      ),
+      riderOrderFixture(
+        id: 402,
+        invoiceNo: 'BILL-SATELLITE',
+        status: 'assigned',
+        branchId: 3,
+        branchTitle: 'Satellite',
+      ),
+    ];
+    final repo = FakeRiderOrderRepository(
+      initialOrders: branchOrders,
+      vehicles: const [
+        VehicleModel(
+          id: 11,
+          registrationNumber: 'GJ01-MOT-1111',
+          make: 'Honda',
+          model: 'Activa',
+          status: 'active',
+          branchId: 2,
+          branchTitle: 'Motera',
+        ),
+        VehicleModel(
+          id: 12,
+          registrationNumber: 'GJ01-SAT-2222',
+          make: 'TVS',
+          model: 'Jupiter',
+          status: 'active',
+          branchId: 3,
+          branchTitle: 'Satellite',
+        ),
+        VehicleModel(
+          id: 13,
+          registrationNumber: 'GJ01-MOT-INACTIVE',
+          make: 'Hero',
+          model: 'Pleasure',
+          status: 'inactive',
+          branchId: 2,
+          branchTitle: 'Motera',
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          riderOrderRepositoryProvider.overrideWithValue(repo),
+          authControllerProvider.overrideWith(
+            (ref) => FakeAuthController(riderUser),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const RiderDeliveriesScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Motera order -> shows only active Motera vehicle, hides Satellite & inactive
+    await tester.tap(find.byKey(const Key('start_delivery_button_401')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('GJ01-MOT-1111'), findsOneWidget);
+    expect(find.text('GJ01-SAT-2222'), findsNothing);
+    expect(find.text('GJ01-MOT-INACTIVE'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+
+    // Satellite order -> shows only Satellite vehicle, hides Motera
+    await tester.tap(find.byKey(const Key('start_delivery_button_402')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('GJ01-SAT-2222'), findsOneWidget);
+    expect(find.text('GJ01-MOT-1111'), findsNothing);
   });
 }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../core/theme/app_text_styles.dart';
+import '../../../auth/state/auth_providers.dart';
 import '../../data/rider_order_model.dart';
 import '../../data/vehicle_model.dart';
 import '../../state/rider_order_providers.dart';
@@ -41,6 +42,15 @@ class _VehicleSelectionSheetState extends ConsumerState<VehicleSelectionSheet> {
   @override
   Widget build(BuildContext context) {
     final vehiclesAsync = ref.watch(riderVehiclesProvider);
+    final authState = ref.watch(authControllerProvider);
+    final activeUser = authState.user ?? authState.riderUser;
+    final targetBranchId =
+        widget.order.branchId ?? int.tryParse(activeUser?.branchId ?? '');
+    final orderBranchTitle = widget.order.branchTitle?.trim();
+    final targetBranchTitle =
+        (orderBranchTitle != null && orderBranchTitle.isNotEmpty)
+            ? orderBranchTitle
+            : activeUser?.branchTitle?.trim();
 
     return Container(
       constraints: BoxConstraints(
@@ -76,9 +86,41 @@ class _VehicleSelectionSheetState extends ConsumerState<VehicleSelectionSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Select Vehicle',
-                        style: AppTextStyles.h2.copyWith(fontSize: 18),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Select Vehicle',
+                            style: AppTextStyles.h2.copyWith(fontSize: 18),
+                          ),
+                          if (targetBranchTitle != null &&
+                              targetBranchTitle.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.primaryBlue
+                                    .withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: AppColors.primaryBlue
+                                      .withValues(alpha: 0.3),
+                                ),
+                              ),
+                              child: Text(
+                                targetBranchTitle,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primaryBlue,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                       const SizedBox(height: 2),
                       Text(
@@ -165,7 +207,30 @@ class _VehicleSelectionSheetState extends ConsumerState<VehicleSelectionSheet> {
                 ),
               ),
               data: (vehicles) {
+                final hasBranchTaggedVehicles = vehicles.any(
+                  (v) =>
+                      v.branchId != null ||
+                      (v.branchTitle?.trim().isNotEmpty ?? false),
+                );
+                final shouldFilterByBranch = hasBranchTaggedVehicles &&
+                    (targetBranchId != null ||
+                        (targetBranchTitle != null &&
+                            targetBranchTitle.isNotEmpty));
+
                 final filtered = vehicles.where((v) {
+                  if (shouldFilterByBranch &&
+                      !v.matchesBranch(
+                        targetBranchId: targetBranchId,
+                        targetBranchTitle: targetBranchTitle,
+                      )) {
+                    return false;
+                  }
+                  if (v.status != null &&
+                      v.status!.isNotEmpty &&
+                      v.status != 'active' &&
+                      v.id != widget.order.vehicleId) {
+                    return false;
+                  }
                   if (_searchQuery.isEmpty) return true;
                   final reg = v.registrationNumber.toLowerCase();
                   final make = (v.make ?? '').toLowerCase();
@@ -196,9 +261,14 @@ class _VehicleSelectionSheetState extends ConsumerState<VehicleSelectionSheet> {
                             color: AppColors.textSecondary.withValues(alpha: 0.5),
                           ),
                           const SizedBox(height: AppSpacing.sm),
-                          const Text(
-                            'No vehicles available',
-                            style: TextStyle(
+                          Text(
+                            (shouldFilterByBranch &&
+                                    targetBranchTitle != null &&
+                                    targetBranchTitle.isNotEmpty)
+                                ? 'No vehicles available for $targetBranchTitle'
+                                : 'No vehicles available',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               color: AppColors.textSecondary,
                             ),
@@ -279,7 +349,11 @@ class _VehicleSelectionSheetState extends ConsumerState<VehicleSelectionSheet> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    [vehicle.make, vehicle.model]
+                                    [
+                                      vehicle.make,
+                                      vehicle.model,
+                                      vehicle.branchTitle,
+                                    ]
                                         .where((s) =>
                                             s != null && s.trim().isNotEmpty)
                                         .join(' • '),

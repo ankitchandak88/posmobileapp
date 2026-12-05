@@ -24,6 +24,7 @@ class RiderOrderModel {
     this.vehicleId,
     this.vehicleRegistration,
     this.deliveryNote,
+    this.branchId,
     this.branchTitle,
     this.petName,
   });
@@ -51,6 +52,7 @@ class RiderOrderModel {
   final String? googleMapLink;
   final int? vehicleId;
   final String? vehicleRegistration;
+  final int? branchId;
   final String? branchTitle;
 
   bool get isAssigned => status == 'assigned' || status == 'pending';
@@ -139,6 +141,7 @@ class RiderOrderModel {
       googleMapLink: mapLink,
       vehicleId: parseInt(vehicle?['id']) ?? parseInt(json['assigned_vehicle_id']),
       vehicleRegistration: vehicle?['registration_number'] as String?,
+      branchId: parseInt(branch?['id']) ?? parseInt(json['branch_id']),
       branchTitle: branch?['title'] as String?,
     );
   }
@@ -167,6 +170,7 @@ class RiderOrderModel {
     String? googleMapLink,
     int? vehicleId,
     String? vehicleRegistration,
+    int? branchId,
     String? branchTitle,
   }) {
     return RiderOrderModel(
@@ -193,6 +197,7 @@ class RiderOrderModel {
       googleMapLink: googleMapLink ?? this.googleMapLink,
       vehicleId: vehicleId ?? this.vehicleId,
       vehicleRegistration: vehicleRegistration ?? this.vehicleRegistration,
+      branchId: branchId ?? this.branchId,
       branchTitle: branchTitle ?? this.branchTitle,
     );
   }
@@ -228,7 +233,9 @@ class RiderOrderModel {
     'vehicle': vehicleRegistration != null
         ? {'registration_number': vehicleRegistration}
         : null,
-    'branch': branchTitle != null ? {'title': branchTitle} : null,
+    'branch': (branchId != null || branchTitle != null)
+        ? {'id': branchId, 'title': branchTitle}
+        : null,
   };
 }
 

@@ -206,6 +206,12 @@ final riderOrdersProvider =
 });
 
 final riderVehiclesProvider = FutureProvider<List<VehicleModel>>((ref) async {
+  // Re-fetch when logged-in rider or their branch changes so vehicles stay branch-accurate.
+  ref.watch(
+    authControllerProvider.select(
+      (s) => '${s.user?.id ?? ''}:${s.user?.branchId ?? ''}',
+    ),
+  );
   final repository = ref.watch(riderOrderRepositoryProvider);
   return repository.fetchVehicles();
 });

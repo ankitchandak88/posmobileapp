@@ -681,10 +681,14 @@ ObservationModel obs({
 );
 
 class FakeRiderOrderRepository extends RiderOrderRepository {
-  FakeRiderOrderRepository({List<RiderOrderModel>? initialOrders})
-      : orders = initialOrders ?? [];
+  FakeRiderOrderRepository({
+    List<RiderOrderModel>? initialOrders,
+    List<VehicleModel>? vehicles,
+  }) : orders = initialOrders ?? [],
+       _vehicles = vehicles;
 
   List<RiderOrderModel> orders;
+  final List<VehicleModel>? _vehicles;
 
   @override
   Future<List<RiderOrderModel>> fetchTodayDeliveries({String? status}) async {
@@ -743,6 +747,7 @@ class FakeRiderOrderRepository extends RiderOrderRepository {
 
   @override
   Future<List<VehicleModel>> fetchVehicles() async {
+    if (_vehicles != null) return List.from(_vehicles);
     return const [
       VehicleModel(
         id: 1,
@@ -789,6 +794,8 @@ RiderOrderModel riderOrderFixture({
   String? googleMapLink,
   double? startingKm,
   double? endingKm,
+  int? branchId,
+  String? branchTitle,
 }) => RiderOrderModel(
   id: id,
   invoiceNo: invoiceNo,
@@ -806,4 +813,6 @@ RiderOrderModel riderOrderFixture({
   area: area,
   postcode: postcode,
   googleMapLink: googleMapLink,
+  branchId: branchId,
+  branchTitle: branchTitle,
 );

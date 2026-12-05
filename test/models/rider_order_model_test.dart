@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:urban_pets_verify/features/rider/data/rider_order_model.dart';
+import 'package:urban_pets_verify/features/rider/data/vehicle_model.dart';
 
 void main() {
   group('RiderOrderModel JSON parsing & computed fields', () {
@@ -146,6 +147,46 @@ void main() {
       expect(completedCod.isDelivered, isTrue);
       expect(completedCod.isCashCollected, isTrue);
       expect(completedCod.isPaidOnline, isFalse);
+    });
+
+    test('parses branch id and title on RiderOrderModel and VehicleModel', () {
+      final order = RiderOrderModel.fromJson({
+        'id': 77,
+        'invoice_no': 'BILL-77',
+        'status': 'assigned',
+        'status_label': 'Assigned',
+        'total_amount': 500,
+        'payment_status': 'cash',
+        'branch': {'id': 2, 'title': 'Motera'},
+      });
+      expect(order.branchId, 2);
+      expect(order.branchTitle, 'Motera');
+
+      final moteraVehicle = VehicleModel.fromJson({
+        'id': 11,
+        'registration_number': 'GJ01MOT111',
+        'make': 'Honda',
+        'model': 'Activa',
+        'status': 'active',
+        'branch': {'id': 2, 'title': 'Motera'},
+      });
+      final satelliteVehicle = VehicleModel.fromJson({
+        'id': 12,
+        'registration_number': 'GJ01SAT222',
+        'make': 'TVS',
+        'model': 'Jupiter',
+        'status': 'active',
+        'branch': {'id': 3, 'title': 'Satellite'},
+      });
+
+      expect(moteraVehicle.branchId, 2);
+      expect(moteraVehicle.branchTitle, 'Motera');
+      expect(moteraVehicle.matchesBranch(targetBranchId: 2), isTrue);
+      expect(moteraVehicle.matchesBranch(targetBranchId: 3), isFalse);
+      expect(
+        satelliteVehicle.matchesBranch(targetBranchTitle: 'satellite'),
+        isTrue,
+      );
     });
   });
 }
