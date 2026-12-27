@@ -157,6 +157,15 @@ void main() {
       expect(find.text('Qty: 3 • Rate: ₹925 • MRP: ₹1320'), findsOneWidget);
       expect(find.text('Generate Purchase Order (1 item)'), findsOneWidget);
 
+      // Tap Edit on the grouped item to modify qty from 3 to 4
+      await tester.tap(find.byTooltip('Edit item'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.add));
+      await tester.pump();
+      await tester.tap(find.text('Add Item & Scan Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('Qty: 4 • Rate: ₹925 • MRP: ₹1320'), findsOneWidget);
+
       // Submit grouped PO
       await tester.tap(find.text('Generate Purchase Order (1 item)'));
       await tester.pumpAndSettle();
@@ -168,12 +177,35 @@ void main() {
       final items = poCall['items'] as List<Map<String, dynamic>>;
       expect(items, hasLength(1));
       expect(items.first['item_id'], 101);
-      expect(items.first['qty'], 3);
+      expect(items.first['qty'], 4);
       expect(items.first['cost_price'], 925.0);
       expect(items.first['mrp'], 1320.0);
       expect(items.first['batch_no'], 'MARS-B1');
       expect(items.first['exp_date'], '2026-12-25');
       expect(find.textContaining('ROUTE:/submission-confirmation'), findsOneWidget);
+    });
+
+    testWidgets('renders cleanly without overflow on narrow 320px screen', (tester) async {
+      tester.view.physicalSize = const Size(640, 1280);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await pumpScreen(
+        tester,
+        InwardEntryScreen(
+          initialSupplier: const SupplierModel(
+            id: '7',
+            name: 'ABK Imports & Veterinary Distributors Pvt. Ltd.',
+          ),
+          item: testItem,
+        ),
+        user: staffUser,
+      );
+
+      expect(find.text('Purchase Rate (₹) *'), findsOneWidget);
+      expect(find.text('MRP (₹) *'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('Clear button removes selected supplier and staged items', (tester) async {

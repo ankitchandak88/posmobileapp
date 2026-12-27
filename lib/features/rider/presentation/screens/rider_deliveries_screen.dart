@@ -45,6 +45,7 @@ class RiderDeliveriesScreen extends ConsumerWidget {
           },
         ),
         automaticallyImplyLeading: false,
+        titleSpacing: 0,
         elevation: 0,
         title: Row(
           children: [
@@ -69,6 +70,8 @@ class RiderDeliveriesScreen extends ConsumerWidget {
                     user != null && user.name.isNotEmpty
                         ? 'Hi, ${user.name}'
                         : 'Delivery Partner',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -77,6 +80,8 @@ class RiderDeliveriesScreen extends ConsumerWidget {
                   ),
                   const Text(
                     'Today\'s Deliveries',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 11,
                       color: Colors.white70,
@@ -93,6 +98,8 @@ class RiderDeliveriesScreen extends ConsumerWidget {
             tooltip: authState.hasLinkedStaff
                 ? 'Switch to Store Staff'
                 : 'Connect Store Staff',
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             icon: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
@@ -134,6 +141,8 @@ class RiderDeliveriesScreen extends ConsumerWidget {
           IconButton(
             key: const Key('rider_refresh_button'),
             tooltip: 'Refresh',
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             icon: const Icon(Icons.refresh_rounded, color: Colors.white),
             onPressed: () =>
                 ref.read(riderOrdersProvider.notifier).loadDeliveries(),
@@ -141,6 +150,8 @@ class RiderDeliveriesScreen extends ConsumerWidget {
           IconButton(
             key: const Key('rider_logout_button'),
             tooltip: 'Logout / Switch Role',
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             icon: const Icon(Icons.logout_rounded, color: Colors.white70),
             onPressed: () async {
               if (authState.hasLinkedStaff) {

@@ -302,6 +302,23 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
     _dateParseError = null;
   }
 
+  void _editDraftLine(int index) {
+    final line = _draftLines[index];
+    setState(() {
+      _draftLines.removeAt(index);
+      _currentItem = line.item;
+      _currentBatch = null;
+      _inwardQty = line.qty;
+      _costPriceController.text = _formatPrice(line.costPrice);
+      _mrpController.text = _formatPrice(line.mrp);
+      _batchController.text = line.batchNo ?? '';
+      _expDate = line.expDate;
+      _dateController.text = _formatDisplayDate(line.expDate);
+      _dateParseError = null;
+      _submitError = null;
+    });
+  }
+
   void _showRemarksModal() {
     showModalBottomSheet(
       context: context,
@@ -1110,12 +1127,16 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          Text(
-                            'Qty: ${_formatPrice(totalDraftQty)} • ₹${totalDraftAmt.toStringAsFixed(0)}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.success,
+                          const SizedBox(width: 8),
+                          Flexible(
+                            flex: 0,
+                            child: Text(
+                              'Qty: ${_formatPrice(totalDraftQty)} • ₹${totalDraftAmt.toStringAsFixed(0)}',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.success,
+                              ),
                             ),
                           ),
                         ],
@@ -1167,14 +1188,25 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                                 ),
                                 IconButton(
                                   icon: const Icon(
+                                    Icons.edit_outlined,
+                                    size: 18,
+                                    color: AppColors.primaryBlue,
+                                  ),
+                                  tooltip: 'Edit item',
+                                  onPressed: _isSubmitting ? null : () => _editDraftLine(i),
+                                ),
+                                IconButton(
+                                  icon: const Icon(
                                     Icons.delete_outline_rounded,
                                     size: 18,
                                     color: AppColors.critical,
                                   ),
                                   tooltip: 'Remove item',
-                                  onPressed: () {
-                                    setState(() => _draftLines.removeAt(i));
-                                  },
+                                  onPressed: _isSubmitting
+                                      ? null
+                                      : () {
+                                          setState(() => _draftLines.removeAt(i));
+                                        },
                                 ),
                               ],
                             ),
@@ -1499,9 +1531,12 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                             color: AppColors.primaryBlue,
                           ),
                           const SizedBox(width: 6),
-                          Text(
-                            'Purchase Rate & MRP *',
-                            style: AppTextStyles.label.copyWith(fontSize: 12),
+                          Expanded(
+                            child: Text(
+                              'Purchase Rate & MRP *',
+                              style: AppTextStyles.label.copyWith(fontSize: 12),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ],
                       ),
@@ -1512,6 +1547,11 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                             child: TextField(
                               controller: _costPriceController,
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(
+                                  RegExp(r'^\d*\.?\d{0,2}'),
+                                ),
+                              ],
                               decoration: InputDecoration(
                                 isDense: true,
                                 labelText: 'Purchase Rate (₹) *',
@@ -1533,6 +1573,11 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                             child: TextField(
                               controller: _mrpController,
                               keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(
+                                  RegExp(r'^\d*\.?\d{0,2}'),
+                                ),
+                              ],
                               decoration: InputDecoration(
                                 isDense: true,
                                 labelText: 'MRP (₹) *',
@@ -1570,9 +1615,12 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                             color: AppColors.primaryBlue,
                           ),
                           const SizedBox(width: 6),
-                          Text(
-                            'Batch & Expiry Date *',
-                            style: AppTextStyles.label.copyWith(fontSize: 12),
+                          Expanded(
+                            child: Text(
+                              'Batch & Expiry Date *',
+                              style: AppTextStyles.label.copyWith(fontSize: 12),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ],
                       ),

@@ -247,26 +247,32 @@ class DeliveryOrderCard extends StatelessWidget {
                           if (order.isSplit &&
                               splitNote != null &&
                               splitNote.isNotEmpty)
-                            Container(
-                              margin: const EdgeInsets.only(top: 3),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.surface,
-                                borderRadius: BorderRadius.circular(4),
-                                border: Border.all(
-                                  color: AppColors.primaryBlue
-                                      .withValues(alpha: 0.25),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 155),
+                              child: Container(
+                                margin: const EdgeInsets.only(top: 3),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
                                 ),
-                              ),
-                              child: Text(
-                                splitNote,
-                                style: const TextStyle(
-                                  color: AppColors.primaryBlue,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
+                                decoration: BoxDecoration(
+                                  color: AppColors.surface,
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                    color: AppColors.primaryBlue
+                                        .withValues(alpha: 0.25),
+                                  ),
+                                ),
+                                child: Text(
+                                  splitNote,
+                                  textAlign: TextAlign.right,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppColors.primaryBlue,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                             ),
@@ -330,31 +336,36 @@ class DeliveryOrderCard extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.two_wheeler_rounded,
-                      size: 18,
-                      color: order.vehicleRegistration != null
-                          ? AppColors.primaryBlue
-                          : AppColors.textSecondary,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      order.vehicleRegistration != null
-                          ? 'Vehicle: ${order.vehicleRegistration}'
-                          : 'No vehicle assigned',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: order.vehicleRegistration != null
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                Expanded(
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.two_wheeler_rounded,
+                        size: 18,
                         color: order.vehicleRegistration != null
                             ? AppColors.primaryBlue
                             : AppColors.textSecondary,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          order.vehicleRegistration != null
+                              ? 'Vehicle: ${order.vehicleRegistration}'
+                              : 'No vehicle assigned',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: order.vehicleRegistration != null
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: order.vehicleRegistration != null
+                                ? AppColors.primaryBlue
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 if (onAssignVehicle != null && !order.isDelivered)
                   InkWell(
@@ -528,9 +539,12 @@ class DeliveryOrderCard extends StatelessWidget {
                 ),
               ),
               icon: const Icon(Icons.navigation_rounded, size: 20),
-              label: const Text(
-                'Open Google Maps Navigation',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              label: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Open Google Maps Navigation',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                ),
               ),
               onPressed: () => NavigationService.openGoogleMaps(
                 googleMapLink: order.googleMapLink,
@@ -553,9 +567,12 @@ class DeliveryOrderCard extends StatelessWidget {
                 ),
               ),
               icon: const Icon(Icons.two_wheeler_rounded, size: 20),
-              label: const Text(
-                'Start Delivery (Vehicle & KM)',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              label: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Start Delivery (Vehicle & KM)',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                ),
               ),
               onPressed: () async {
                 final selectedVehicle = await VehicleSelectionSheet.show(
@@ -603,9 +620,12 @@ class DeliveryOrderCard extends StatelessWidget {
                 ),
               ),
               icon: const Icon(Icons.check_circle_rounded, size: 20),
-              label: const Text(
-                'Mark Delivered (Enter Ending KM)',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              label: const FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  'Mark Delivered (Enter Ending KM)',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                ),
               ),
               onPressed: () async {
                 final result = await KmInputDialog.show(

@@ -573,11 +573,14 @@ class _StockCountScreenState extends ConsumerState<StockCountScreen> {
                         color: AppColors.primaryBlue,
                       ),
                       const SizedBox(width: 6),
-                      Text(
-                        widget.requireExpiry
-                            ? 'Batch & Expiry Date *'
-                            : 'Batch & Expiry Date (Optional)',
-                        style: AppTextStyles.label.copyWith(fontSize: 12),
+                      Expanded(
+                        child: Text(
+                          widget.requireExpiry
+                              ? 'Batch & Expiry Date *'
+                              : 'Batch & Expiry Date (Optional)',
+                          style: AppTextStyles.label.copyWith(fontSize: 12),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ],
                   ),
