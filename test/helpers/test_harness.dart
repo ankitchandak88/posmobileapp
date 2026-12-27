@@ -196,6 +196,8 @@ class SubmitCall {
     this.supplierId,
     this.batchNo,
     this.expDateObserved,
+    this.mrpObserved,
+    this.sellPriceObserved,
     this.physicalQty,
     this.remarks,
     required this.idempotencyKey,
@@ -208,6 +210,8 @@ class SubmitCall {
   final String? supplierId;
   final String? batchNo;
   final DateTime? expDateObserved;
+  final num? mrpObserved;
+  final num? sellPriceObserved;
   final num? physicalQty;
   final String? remarks;
   final String idempotencyKey;
@@ -219,6 +223,7 @@ class FakeObservationRepository extends ObservationRepository {
   final historyCalls = <HistoryCall>[];
   final submitCalls = <SubmitCall>[];
   final reviewCalls = <String>[]; // e.g. 'approve:5:18', 'reject:5:bad'
+  final approvePricingCalls = <String>[]; // e.g. '5:560:530'
   final showCalls = <String>[];
 
   /// Returned by [show]; defaults to echoing back the id with no extra
@@ -314,6 +319,8 @@ class FakeObservationRepository extends ObservationRepository {
     String? supplierId,
     String? batchNo,
     DateTime? expDateObserved,
+    num? mrpObserved,
+    num? sellPriceObserved,
     num? physicalQty,
     String? remarks,
     String? photoPath,
@@ -328,6 +335,8 @@ class FakeObservationRepository extends ObservationRepository {
         supplierId: supplierId,
         batchNo: batchNo,
         expDateObserved: expDateObserved,
+        mrpObserved: mrpObserved,
+        sellPriceObserved: sellPriceObserved,
         physicalQty: physicalQty,
         remarks: remarks,
         idempotencyKey: idempotencyKey,
@@ -343,6 +352,8 @@ class FakeObservationRepository extends ObservationRepository {
       idempotencyKey: idempotencyKey,
       status: 'pending',
       physicalQty: physicalQty,
+      mrpObserved: mrpObserved,
+      sellPriceObserved: sellPriceObserved,
     );
   }
 
@@ -360,9 +371,14 @@ class FakeObservationRepository extends ObservationRepository {
     String id, {
     num? approvedQty,
     DateTime? expDateObserved,
+    num? mrpObserved,
+    num? sellPriceObserved,
     String? remarks,
   }) async {
     reviewCalls.add('approve:$id:$approvedQty');
+    if (mrpObserved != null || sellPriceObserved != null) {
+      approvePricingCalls.add('$id:$mrpObserved:$sellPriceObserved');
+    }
     return _reviewed(id, 'approved');
   }
 

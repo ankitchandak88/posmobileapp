@@ -57,21 +57,56 @@ class BlindBatchSummary extends StatelessWidget {
           ),
           if (b.expDate != null) ...[
             const SizedBox(height: 4),
-            Row(
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const Icon(
-                  Icons.event_outlined,
-                  size: 16,
-                  color: AppColors.textSecondary,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.event_outlined,
+                      size: 16,
+                      color: AppColors.textSecondary,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Text(
+                      'Expiry: ${b.expDate!.day}/${b.expDate!.month}/${b.expDate!.year}',
+                      style: AppTextStyles.caption,
+                    ),
+                  ],
                 ),
-                const SizedBox(width: AppSpacing.xs),
-                Text(
-                  'Expiry: ${b.expDate!.day}/${b.expDate!.month}/${b.expDate!.year}',
-                  style: AppTextStyles.caption,
-                ),
-                const SizedBox(width: AppSpacing.sm),
                 _ExpiryCountdownBadge(expDate: b.expDate!),
+                if (b.mrp != null && b.mrp! > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryBlue.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'MRP ₹${b.mrp! % 1 == 0 ? b.mrp!.toInt() : b.mrp!.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        color: AppColors.primaryBlue,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
               ],
+            ),
+          ] else if (b.mrp != null && b.mrp! > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              'MRP ₹${b.mrp! % 1 == 0 ? b.mrp!.toInt() : b.mrp!.toStringAsFixed(2)}',
+              style: AppTextStyles.caption.copyWith(
+                color: AppColors.primaryBlue,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ],
           if (b.rackSection != null) ...[

@@ -44,9 +44,16 @@ class _StockCountScreenState extends ConsumerState<StockCountScreen> {
   final _remarksController = TextEditingController();
   final _batchController = TextEditingController();
   final _dateController = TextEditingController();
+  final _mrpController = TextEditingController();
+  final _sellPriceController = TextEditingController();
   DateTime? _expDate;
   String? _dateParseError;
   String? _photoPath;
+
+  String _formatPrice(num price) {
+    final d = price.toDouble();
+    return d % 1 == 0 ? d.toInt().toString() : d.toStringAsFixed(2);
+  }
 
   @override
   void initState() {
@@ -56,12 +63,27 @@ class _StockCountScreenState extends ConsumerState<StockCountScreen> {
     if (_expDate != null) {
       _dateController.text = _formatDisplayDate(_expDate!);
     }
+    final initialMrp = (widget.batch?.mrp != null && widget.batch!.mrp! > 0)
+        ? widget.batch!.mrp
+        : widget.item.mrp;
+    if (initialMrp != null && initialMrp > 0) {
+      _mrpController.text = _formatPrice(initialMrp);
+    }
+    final initialSell =
+        (widget.batch?.sellPrice != null && widget.batch!.sellPrice! > 0)
+            ? widget.batch!.sellPrice
+            : widget.item.sellPrice;
+    if (initialSell != null && initialSell > 0) {
+      _sellPriceController.text = _formatPrice(initialSell);
+    }
   }
 
   @override
   void dispose() {
     _batchController.dispose();
     _dateController.dispose();
+    _mrpController.dispose();
+    _sellPriceController.dispose();
     _remarksController.dispose();
     super.dispose();
   }
@@ -315,6 +337,44 @@ class _StockCountScreenState extends ConsumerState<StockCountScreen> {
       return;
     }
 
+    final mrpRaw = _mrpController.text.trim();
+    final sellRaw = _sellPriceController.text.trim();
+    final num? mrpObserved = mrpRaw.isNotEmpty ? double.tryParse(mrpRaw) : null;
+    final num? sellPriceObserved =
+        sellRaw.isNotEmpty ? double.tryParse(sellRaw) : null;
+
+    if (mrpRaw.isNotEmpty && (mrpObserved == null || mrpObserved < 0)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter a valid MRP.'),
+          backgroundColor: AppColors.critical,
+        ),
+      );
+      return;
+    }
+    if (sellRaw.isNotEmpty &&
+        (sellPriceObserved == null || sellPriceObserved < 0)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter a valid Sell Price.'),
+          backgroundColor: AppColors.critical,
+        ),
+      );
+      return;
+    }
+    if (mrpObserved != null &&
+        mrpObserved > 0 &&
+        sellPriceObserved != null &&
+        sellPriceObserved > mrpObserved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Selling price cannot exceed MRP.'),
+          backgroundColor: AppColors.critical,
+        ),
+      );
+      return;
+    }
+
     final controller = ref.read(observationSubmissionProvider.notifier);
     final taskBranchId = widget.taskId != null
         ? ref.read(taskByIdProvider(widget.taskId!)).value?.branchId
@@ -332,6 +392,8 @@ class _StockCountScreenState extends ConsumerState<StockCountScreen> {
       branchId: branchId,
       batchNo: batchText.isNotEmpty ? batchText : widget.batch?.batchNo,
       expDateObserved: _expDate,
+      mrpObserved: mrpObserved,
+      sellPriceObserved: sellPriceObserved,
       physicalQty: _physicalQty!,
       remarks: _remarksController.text.trim().isEmpty
           ? null
@@ -527,10 +589,22 @@ class _StockCountScreenState extends ConsumerState<StockCountScreen> {
                     onSelected: (b) {
                       setState(() {
                         _batchController.text = b.batchNo;
-                        if (b.expDate != null && _dateController.text.trim().isEmpty) {
+                        if (b.expDate != null) {
                           _expDate = b.expDate;
                           _dateController.text = _formatDisplayDate(b.expDate!);
                           _dateParseError = null;
+                        }
+                        final bMrp = (b.mrp != null && b.mrp! > 0)
+                            ? b.mrp
+                            : widget.item.mrp;
+                        if (bMrp != null && bMrp > 0) {
+                          _mrpController.text = _formatPrice(bMrp);
+                        }
+                        final bSell = (b.sellPrice != null && b.sellPrice! > 0)
+                            ? b.sellPrice
+                            : widget.item.sellPrice;
+                        if (bSell != null && bSell > 0) {
+                          _sellPriceController.text = _formatPrice(bSell);
                         }
                       });
                     },
@@ -591,6 +665,74 @@ class _StockCountScreenState extends ConsumerState<StockCountScreen> {
                       ),
                     ),
                     onChanged: _onDateTextChanged,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const Key('stock_count_mrp_field'),
+                          controller: _mrpController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'^\d*\.?\d{0,2}'),
+                            ),
+                          ],
+                          decoration: InputDecoration(
+                            isDense: true,
+                            labelText: 'MRP (₹)',
+                            hintText: 'e.g. 550',
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(
+                                AppSpacing.radiusSm,
+                              ),
+                              borderSide: const BorderSide(
+                                color: AppColors.border,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: TextField(
+                          key: const Key('stock_count_sell_price_field'),
+                          controller: _sellPriceController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(
+                              RegExp(r'^\d*\.?\d{0,2}'),
+                            ),
+                          ],
+                          decoration: InputDecoration(
+                            isDense: true,
+                            labelText: 'Sell Price (Optional)',
+                            hintText: 'e.g. 520',
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(
+                                AppSpacing.radiusSm,
+                              ),
+                              borderSide: const BorderSide(
+                                color: AppColors.border,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

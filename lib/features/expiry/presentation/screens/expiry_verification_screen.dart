@@ -416,7 +416,7 @@ class _ExpiryVerificationScreenState
                     onSelected: (b) {
                       setState(() {
                         _batchController.text = b.batchNo;
-                        if (b.expDate != null && _dateController.text.trim().isEmpty) {
+                        if (b.expDate != null) {
                           _expDate = b.expDate;
                           _dateController.text = _formatDisplayDate(b.expDate!);
                           _dateParseError = null;

@@ -14,6 +14,12 @@ class ObservationModel {
     required this.branchId,
     this.batchNo,
     this.expDateObserved,
+    this.mrpObserved,
+    this.sellPriceObserved,
+    this.currentMrp,
+    this.currentSellPrice,
+    this.itemMrp,
+    this.itemSellPrice,
     this.physicalQty,
     this.remarks,
     this.photoPath,
@@ -46,6 +52,12 @@ class ObservationModel {
   final String branchId;
   final String? batchNo;
   final DateTime? expDateObserved;
+  final num? mrpObserved;
+  final num? sellPriceObserved;
+  final num? currentMrp;
+  final num? currentSellPrice;
+  final num? itemMrp;
+  final num? itemSellPrice;
   final num? physicalQty;
   final String? remarks;
   final String? photoPath;
@@ -116,6 +128,12 @@ class ObservationModel {
       expDateObserved: json['exp_date_observed'] != null
           ? DateTime.tryParse(json['exp_date_observed'] as String)
           : null,
+      mrpObserved: _num(json['mrp_observed']),
+      sellPriceObserved: _num(json['sell_price_observed']),
+      currentMrp: _num(json['current_mrp']),
+      currentSellPrice: _num(json['current_sell_price']),
+      itemMrp: _num(json['item_mrp']),
+      itemSellPrice: _num(json['item_sell_price']),
       physicalQty: _num(json['physical_qty']),
       remarks: json['remarks'] as String?,
       photoPath: json['photo_path'] as String?,
@@ -161,6 +179,8 @@ class ObservationModel {
     'branch_id': branchId,
     'batch_no': batchNo,
     'exp_date_observed': expDateObserved?.toIso8601String(),
+    if (mrpObserved != null) 'mrp_observed': mrpObserved,
+    if (sellPriceObserved != null) 'sell_price_observed': sellPriceObserved,
     'physical_qty': physicalQty,
     'remarks': remarks,
     'photo_path': photoPath,

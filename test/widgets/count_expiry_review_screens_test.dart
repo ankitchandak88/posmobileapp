@@ -622,5 +622,138 @@ void main() {
       expect(call.expDateObserved, DateTime(2027, 11, 15));
       expect(find.textContaining('ROUTE:/submission-confirmation'), findsOneWidget);
     });
+
+    testWidgets(
+      'displays MRP near batch expiry, auto-switches expiry/MRP on batch tap, and submits MRP + Sell Price',
+      (tester) async {
+        useTallViewport(tester);
+        final obsRepo = FakeObservationRepository();
+        final itemsRepo = FakeItemRepository()
+          ..batchesByItem = {
+            '100': [
+              BatchModel(
+                batchNo: 'B-101',
+                expDate: DateTime(2027, 10, 10),
+                mrp: 500,
+                sellPrice: 480,
+              ),
+              BatchModel(
+                batchNo: 'B-102',
+                expDate: DateTime(2028, 6, 16),
+                mrp: 550,
+                sellPrice: 520,
+              ),
+            ],
+          };
+
+        await pumpScreen(
+          tester,
+          StockCountScreen(item: item, taskId: '9'),
+          user: staffUser,
+          observations: obsRepo,
+          items: itemsRepo,
+        );
+
+        // Chips render MRP next to expiry date
+        expect(find.text('B-101 · Exp 10/10/2027 · MRP ₹500'), findsOneWidget);
+        expect(find.text('B-102 · Exp 16/6/2028 · MRP ₹550'), findsOneWidget);
+
+        // Tap Batch 1 -> fills Expiry + MRP + Sell Price
+        await tester.tap(find.text('B-101 · Exp 10/10/2027 · MRP ₹500'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('10/10/2027'), findsOneWidget);
+        expect(find.text('500'), findsOneWidget);
+        expect(find.text('480'), findsOneWidget);
+
+        // Tap Batch 2 -> automatically switches Expiry, MRP & Sell Price
+        await tester.tap(find.text('B-102 · Exp 16/6/2028 · MRP ₹550'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('16/6/2028'), findsOneWidget);
+        expect(find.text('550'), findsOneWidget);
+        expect(find.text('520'), findsOneWidget);
+
+        // Enter qty & update MRP to 575, Sell Price to 540
+        await tester.tap(find.byIcon(Icons.add));
+        await tester.pump();
+        await tester.enterText(
+          find.byKey(const Key('stock_count_mrp_field')),
+          '575',
+        );
+        await tester.enterText(
+          find.byKey(const Key('stock_count_sell_price_field')),
+          '540',
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Save & Finish'));
+        await tester.pumpAndSettle();
+
+        expect(obsRepo.submitCalls, hasLength(1));
+        final call = obsRepo.submitCalls.single;
+        expect(call.batchNo, 'B-102');
+        expect(call.expDateObserved, DateTime(2028, 6, 16));
+        expect(call.mrpObserved, 575);
+        expect(call.sellPriceObserved, 540);
+      },
+    );
+
+    testWidgets(
+      'manager sees Observed MRP / Sell Price and can adjust them before approving',
+      (tester) async {
+        useTallViewport(tester);
+        final repo = FakeObservationRepository();
+        final obsWithPrice = ObservationModel(
+          id: '15',
+          type: 'stock_count',
+          itemId: '100',
+          itemName: 'Royal Canin Adult Dog 15kg',
+          branchId: '1',
+          batchNo: 'B-102',
+          expDateObserved: DateTime(2028, 6, 16),
+          mrpObserved: 550,
+          sellPriceObserved: 520,
+          currentMrp: 500,
+          currentSellPrice: 480,
+          physicalQty: 5,
+          systemQtySnapshot: 4,
+          idempotencyKey: 'k-15',
+          status: 'pending',
+        );
+
+        await pumpScreen(
+          tester,
+          ObservationDetailScreen(observation: obsWithPrice),
+          user: managerUser,
+          observations: repo,
+        );
+
+        expect(find.text('₹550 (Current: ₹500)'), findsOneWidget);
+        expect(find.text('₹520 (Current: ₹480)'), findsOneWidget);
+
+        await tester.enterText(
+          find.descendant(
+            of: find.byKey(const Key('approved-mrp-field')),
+            matching: find.byType(TextFormField),
+          ),
+          '560',
+        );
+        await tester.enterText(
+          find.descendant(
+            of: find.byKey(const Key('approved-sell-price-field')),
+            matching: find.byType(TextFormField),
+          ),
+          '530',
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.widgetWithText(ElevatedButton, 'Approve'));
+        await tester.pumpAndSettle();
+
+        expect(repo.reviewCalls, ['approve:15:5']);
+        expect(repo.approvePricingCalls, ['15:560.0:530.0']);
+      },
+    );
   });
 }

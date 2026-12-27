@@ -28,6 +28,8 @@ class ObservationRepository {
     String? supplierId,
     String? batchNo,
     DateTime? expDateObserved,
+    num? mrpObserved,
+    num? sellPriceObserved,
     num? physicalQty,
     String? remarks,
     String? photoPath,
@@ -41,6 +43,8 @@ class ObservationRepository {
       if (supplierId != null) 'supplier_id': supplierId,
       'batch_no': batchNo,
       'exp_date_observed': expDateObserved?.toIso8601String(),
+      if (mrpObserved != null) 'mrp_observed': mrpObserved,
+      if (sellPriceObserved != null) 'sell_price_observed': sellPriceObserved,
       'physical_qty': physicalQty,
       'remarks': remarks,
       'idempotency_key': idempotencyKey,
@@ -205,6 +209,8 @@ class ObservationRepository {
     String id, {
     num? approvedQty,
     DateTime? expDateObserved,
+    num? mrpObserved,
+    num? sellPriceObserved,
     String? remarks,
   }) async {
     final response = await _apiClient.request(
@@ -213,6 +219,8 @@ class ObservationRepository {
       data: {
         if (approvedQty != null) 'approved_qty': approvedQty,
         if (expDateObserved != null) 'exp_date_observed': _ymd(expDateObserved),
+        if (mrpObserved != null) 'mrp_observed': mrpObserved,
+        if (sellPriceObserved != null) 'sell_price_observed': sellPriceObserved,
         'remarks': remarks,
       },
     );

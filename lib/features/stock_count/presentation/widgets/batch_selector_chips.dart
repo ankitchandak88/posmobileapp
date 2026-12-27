@@ -57,9 +57,12 @@ class BatchSelectorChips extends ConsumerWidget {
                 final expText = b.expDate != null
                     ? ' · Exp ${b.expDate!.day}/${b.expDate!.month}/${b.expDate!.year}'
                     : '';
+                final mrpText = (b.mrp != null && b.mrp! > 0)
+                    ? ' · MRP ₹${_fmtPrice(b.mrp!)}'
+                    : '';
                 return ChoiceChip(
                   label: Text(
-                    '${b.batchNo}$expText',
+                    '${b.batchNo}$expText$mrpText',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -87,5 +90,10 @@ class BatchSelectorChips extends ConsumerWidget {
       },
       orElse: () => const SizedBox.shrink(),
     );
+  }
+
+  static String _fmtPrice(num price) {
+    final d = price.toDouble();
+    return d % 1 == 0 ? d.toInt().toString() : d.toStringAsFixed(2);
   }
 }

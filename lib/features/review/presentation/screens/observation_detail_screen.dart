@@ -47,8 +47,15 @@ class _ObservationDetailScreenState
   /// this defaulted to 0, which would have posted a correction setting the
   /// item's stock to zero.
   late final TextEditingController _approvedQtyController;
+  late final TextEditingController _approvedMrpController;
+  late final TextEditingController _approvedSellPriceController;
   DateTime? _approvedExpDate;
   bool _acting = false;
+
+  String _formatPrice(num price) {
+    final d = price.toDouble();
+    return d % 1 == 0 ? d.toInt().toString() : d.toStringAsFixed(2);
+  }
 
   @override
   void initState() {
@@ -57,6 +64,22 @@ class _ObservationDetailScreenState
     final qty = widget.observation.physicalQty;
     _approvedQtyController = TextEditingController(
       text: qty == null ? '' : (qty % 1 == 0 ? qty.toInt().toString() : '$qty'),
+    );
+    final initialMrp = widget.observation.mrpObserved ??
+        widget.observation.currentMrp ??
+        widget.observation.itemMrp;
+    _approvedMrpController = TextEditingController(
+      text: (initialMrp != null && initialMrp > 0)
+          ? _formatPrice(initialMrp)
+          : '',
+    );
+    final initialSell = widget.observation.sellPriceObserved ??
+        widget.observation.currentSellPrice ??
+        widget.observation.itemSellPrice;
+    _approvedSellPriceController = TextEditingController(
+      text: (initialSell != null && initialSell > 0)
+          ? _formatPrice(initialSell)
+          : '',
     );
     _approvedExpDate = widget.observation.expDateObserved;
     _loadDetail();
@@ -88,6 +111,20 @@ class _ObservationDetailScreenState
             _approvedQtyController.text =
                 q % 1 == 0 ? q.toInt().toString() : q.round().toString();
           }
+          if (_approvedMrpController.text.trim().isEmpty) {
+            final m = full.mrpObserved ?? full.currentMrp ?? full.itemMrp;
+            if (m != null && m > 0) {
+              _approvedMrpController.text = _formatPrice(m);
+            }
+          }
+          if (_approvedSellPriceController.text.trim().isEmpty) {
+            final s = full.sellPriceObserved ??
+                full.currentSellPrice ??
+                full.itemSellPrice;
+            if (s != null && s > 0) {
+              _approvedSellPriceController.text = _formatPrice(s);
+            }
+          }
           if (widget.observation.itemId == '-') {
             _detail = full;
           } else {
@@ -103,6 +140,15 @@ class _ObservationDetailScreenState
               supplierName: full.supplierName ?? widget.observation.supplierName,
               batchNo: widget.observation.batchNo,
               expDateObserved: widget.observation.expDateObserved,
+              mrpObserved: full.mrpObserved ?? widget.observation.mrpObserved,
+              sellPriceObserved: full.sellPriceObserved ??
+                  widget.observation.sellPriceObserved,
+              currentMrp: full.currentMrp ?? widget.observation.currentMrp,
+              currentSellPrice:
+                  full.currentSellPrice ?? widget.observation.currentSellPrice,
+              itemMrp: full.itemMrp ?? widget.observation.itemMrp,
+              itemSellPrice:
+                  full.itemSellPrice ?? widget.observation.itemSellPrice,
               physicalQty: widget.observation.physicalQty,
               remarks: widget.observation.remarks,
               photoPath: full.photoPath ?? widget.observation.photoPath,
@@ -139,11 +185,27 @@ class _ObservationDetailScreenState
   void dispose() {
     _remarksController.dispose();
     _approvedQtyController.dispose();
+    _approvedMrpController.dispose();
+    _approvedSellPriceController.dispose();
     super.dispose();
   }
 
   num? get _approvedQty {
     final parsed = num.tryParse(_approvedQtyController.text.trim());
+    return (parsed == null || parsed < 0) ? null : parsed;
+  }
+
+  num? get _approvedMrp {
+    final raw = _approvedMrpController.text.trim();
+    if (raw.isEmpty) return null;
+    final parsed = double.tryParse(raw);
+    return (parsed == null || parsed < 0) ? null : parsed;
+  }
+
+  num? get _approvedSellPrice {
+    final raw = _approvedSellPriceController.text.trim();
+    if (raw.isEmpty) return null;
+    final parsed = double.tryParse(raw);
     return (parsed == null || parsed < 0) ? null : parsed;
   }
 
@@ -257,6 +319,18 @@ class _ObservationDetailScreenState
                     _row(
                       'Observed expiry',
                       '${obs.expDateObserved!.day}/${obs.expDateObserved!.month}/${obs.expDateObserved!.year}',
+                    ),
+                  if (obs.mrpObserved != null)
+                    _row(
+                      'Observed MRP',
+                      '₹${_formatPrice(obs.mrpObserved!)}'
+                          '${obs.currentMrp != null ? ' (Current: ₹${_formatPrice(obs.currentMrp!)})' : ''}',
+                    ),
+                  if (obs.sellPriceObserved != null)
+                    _row(
+                      'Observed Sell Price',
+                      '₹${_formatPrice(obs.sellPriceObserved!)}'
+                          '${obs.currentSellPrice != null ? ' (Current: ₹${_formatPrice(obs.currentSellPrice!)})' : ''}',
                     ),
                   if (obs.reviewedByName != null)
                     _row('Reviewed by', obs.reviewedByName!),
@@ -411,6 +485,46 @@ class _ObservationDetailScreenState
                   ),
                 ),
               ],
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppTextField(
+                      key: const Key('approved-mrp-field'),
+                      label: 'Verified MRP (₹)',
+                      controller: _approvedMrpController,
+                      hintText: 'Optional',
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(
+                          RegExp(r'^\d*\.?\d{0,2}'),
+                        ),
+                      ],
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: AppTextField(
+                      key: const Key('approved-sell-price-field'),
+                      label: 'Verified Sell Price (₹)',
+                      controller: _approvedSellPriceController,
+                      hintText: 'Optional',
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(
+                          RegExp(r'^\d*\.?\d{0,2}'),
+                        ),
+                      ],
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: AppSpacing.xl),
               AppButton(
                 label: 'Approve',
@@ -420,18 +534,38 @@ class _ObservationDetailScreenState
                     _acting ||
                         (obs.type == 'stock_count' && _approvedQty == null)
                     ? null
-                    : () => _act(
-                        () => repo.approve(
-                          obs.id,
-                          approvedQty: obs.type == 'stock_count'
-                              ? _approvedQty!
-                              : null,
-                          expDateObserved: _approvedExpDate,
-                          remarks: _remarksController.text.trim().isEmpty
-                              ? null
-                              : _remarksController.text.trim(),
-                        ),
-                      ),
+                    : () {
+                        final mrp = _approvedMrp;
+                        final sell = _approvedSellPrice;
+                        if (mrp != null &&
+                            mrp > 0 &&
+                            sell != null &&
+                            sell > mrp) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Selling price cannot exceed MRP.',
+                              ),
+                              backgroundColor: AppColors.critical,
+                            ),
+                          );
+                          return;
+                        }
+                        _act(
+                          () => repo.approve(
+                            obs.id,
+                            approvedQty: obs.type == 'stock_count'
+                                ? _approvedQty!
+                                : null,
+                            expDateObserved: _approvedExpDate,
+                            mrpObserved: mrp,
+                            sellPriceObserved: sell,
+                            remarks: _remarksController.text.trim().isEmpty
+                                ? null
+                                : _remarksController.text.trim(),
+                          ),
+                        );
+                      },
               ),
               const SizedBox(height: AppSpacing.sm),
               AppButton(
