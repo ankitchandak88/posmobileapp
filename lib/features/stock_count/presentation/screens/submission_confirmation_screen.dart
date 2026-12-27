@@ -56,13 +56,19 @@ class _SubmissionConfirmationScreenState
               ),
               const SizedBox(height: AppSpacing.xl),
               Text(
-                'Submission Received',
+                type == 'purchase_order' || type == 'po_inward'
+                    ? 'Purchase Order Saved'
+                    : 'Submission Received',
                 style: AppTextStyles.h1,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                '${type == 'inward' ? 'Supplier inward entry' : (type == 'stock_and_expiry' ? 'Stock & expiry check' : (type == 'stock_count' ? 'Stock count' : 'Expiry check'))} for "$itemName" has been submitted and is pending approval in POS.',
+                type == 'purchase_order'
+                    ? 'Purchase Order $itemName has been generated in POS.'
+                    : type == 'po_inward'
+                        ? 'PO Inward for $itemName has been recorded in POS.'
+                        : '${type == 'inward' ? 'Supplier inward entry' : (type == 'stock_and_expiry' ? 'Stock & expiry check' : (type == 'stock_count' ? 'Stock count' : 'Expiry check'))} for "$itemName" has been submitted and is pending approval in POS.',
                 style: AppTextStyles.caption,
                 textAlign: TextAlign.center,
               ),

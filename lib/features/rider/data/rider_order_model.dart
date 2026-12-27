@@ -61,8 +61,18 @@ class RiderOrderModel {
   bool get isRescheduled => status == 'rescheduled';
   bool get isCancelled => status == 'cancelled';
 
+  String get _normalizedPaymentStatus => paymentStatus.toLowerCase().trim();
+
+  bool get isUpi => _normalizedPaymentStatus == 'upi';
+
+  bool get isCard => _normalizedPaymentStatus == 'card';
+
+  bool get isSplit => _normalizedPaymentStatus == 'split';
+
+  bool get isCod => _normalizedPaymentStatus == 'cod';
+
   bool get isPaidOnline {
-    final p = paymentStatus.toLowerCase().trim();
+    final p = _normalizedPaymentStatus;
     return p == 'online' ||
         p == 'paid' ||
         p == 'upi' ||
@@ -70,19 +80,24 @@ class RiderOrderModel {
         p == 'card';
   }
 
-  bool get isCashOnDelivery =>
-      paymentStatus.toLowerCase() == 'cash' ||
-      paymentStatus.toLowerCase() == 'pending';
+  bool get isCashOnDelivery {
+    final p = _normalizedPaymentStatus;
+    return p == 'cod' || p == 'pending';
+  }
 
   bool get isCashCollected {
-    final p = paymentStatus.toLowerCase().trim();
-    return !isPaidOnline &&
-        (isDelivered ||
-            p == 'collected' ||
-            p == 'cash_collected' ||
-            p == 'cash_received' ||
-            p == 'received');
+    final p = _normalizedPaymentStatus;
+    if (p == 'cash' ||
+        p == 'collected' ||
+        p == 'cash_collected' ||
+        p == 'cash_received' ||
+        p == 'received') {
+      return true;
+    }
+    return isCod && isDelivered;
   }
+
+  bool get isPaymentPending => _normalizedPaymentStatus == 'pending';
 
   String get fullAddress {
     final parts = <String>[];

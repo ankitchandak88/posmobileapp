@@ -188,41 +188,89 @@ class DeliveryOrderCard extends StatelessWidget {
                       final String payLabel;
                       final Color payBg;
                       final Color payFg;
-                      if (order.isPaidOnline) {
-                        payLabel = 'PAID ONLINE';
+                      if (order.isCancelled) {
+                        payLabel = 'CANCELLED';
+                        payBg = AppColors.criticalBg;
+                        payFg = AppColors.critical;
+                      } else if (order.isUpi) {
+                        payLabel = 'UPI RECEIVED';
+                        payBg = AppColors.successBg;
+                        payFg = AppColors.success;
+                      } else if (order.isCard) {
+                        payLabel = 'CARD RECEIVED';
                         payBg = AppColors.successBg;
                         payFg = AppColors.success;
                       } else if (order.isCashCollected) {
                         payLabel = 'CASH RECEIVED';
                         payBg = AppColors.successBg;
                         payFg = AppColors.success;
-                      } else if (order.isCancelled) {
-                        payLabel = 'CANCELLED';
-                        payBg = AppColors.criticalBg;
-                        payFg = AppColors.critical;
+                      } else if (order.isSplit) {
+                        payLabel = 'SPLIT PAYMENT';
+                        payBg = AppColors.primaryBlue.withValues(alpha: 0.12);
+                        payFg = AppColors.primaryBlue;
+                      } else if (order.isPaidOnline) {
+                        payLabel = 'PAID ONLINE';
+                        payBg = AppColors.successBg;
+                        payFg = AppColors.success;
+                      } else if (order.isPaymentPending) {
+                        payLabel = 'PAYMENT PENDING';
+                        payBg = AppColors.warningBg;
+                        payFg = AppColors.warning;
                       } else {
                         payLabel = 'CASH TO COLLECT';
                         payBg = AppColors.warningBg;
                         payFg = AppColors.warning;
                       }
-                      return Container(
-                        margin: const EdgeInsets.only(top: 4),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: payBg,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          payLabel,
-                          style: TextStyle(
-                            color: payFg,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
+                      final splitNote = order.paymentNote?.trim();
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Container(
+                            margin: const EdgeInsets.only(top: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: payBg,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              payLabel,
+                              style: TextStyle(
+                                color: payFg,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
-                        ),
+                          if (order.isSplit &&
+                              splitNote != null &&
+                              splitNote.isNotEmpty)
+                            Container(
+                              margin: const EdgeInsets.only(top: 3),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(
+                                  color: AppColors.primaryBlue
+                                      .withValues(alpha: 0.25),
+                                ),
+                              ),
+                              child: Text(
+                                splitNote,
+                                style: const TextStyle(
+                                  color: AppColors.primaryBlue,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                        ],
                       );
                     },
                   ),

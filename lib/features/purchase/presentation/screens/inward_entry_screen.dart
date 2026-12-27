@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
@@ -12,17 +11,39 @@ import '../../../../shared/widgets/widgets.dart';
 import '../../../auth/state/auth_providers.dart';
 import '../../../dashboard/state/dashboard_providers.dart';
 import '../../../stock_count/presentation/widgets/quantity_stepper.dart';
-import '../../../stock_count/state/stock_count_providers.dart';
 import '../../data/purchase_order_model.dart';
 import '../../state/purchase_providers.dart';
 
-/// Inward / Supplier Stock Entry Screen:
-/// Option 1: PO-Linked Inward (Purchase Order -> GRN / Physical Verification)
-/// 1. Staff selects Open Purchase Order (or direct vendor for ad-hoc)
-/// 2. Staff scans product barcode or searches product
-/// 3. App auto-matches with PO item, shows ordered qty & alerts (excess/shortage)
-/// 4. Staff adds inward quantity + observed expiry date (+ optional batch)
-/// 5. Submits for approval in Web POS with PO reference
+/// Staged item line grouped under a single Supplier / Purchase Order before
+/// submitting to POS.
+class _InwardDraftLine {
+  const _InwardDraftLine({
+    required this.item,
+    this.poItemId,
+    required this.qty,
+    required this.costPrice,
+    required this.mrp,
+    required this.expDate,
+    this.batchNo,
+  });
+
+  final ItemModel item;
+  final String? poItemId;
+  final num qty;
+  final double costPrice;
+  final double mrp;
+  final DateTime expDate;
+  final String? batchNo;
+}
+
+/// Supplier Inward / Purchase Order Screen:
+/// - New Supplier Inward: Select a Supplier, add multiple items (Qty, editable
+///   Purchase Rate, compulsory MRP, compulsory Expiry Date, optional Batch) into
+///   one grouped list, and generate a single Open Purchase Order in POS without
+///   modifying Stock Count (`observations`) or live stock.
+/// - Existing PO Receive: Select an Open Purchase Order, scan/pick its items
+///   with compulsory MRP & Expiry Date and editable Purchase Rate, and submit
+///   directly to `/purchase-orders/{id}/inward`.
 class InwardEntryScreen extends ConsumerStatefulWidget {
   const InwardEntryScreen({
     super.key,
@@ -47,15 +68,21 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
   ItemModel? _currentItem;
   BatchModel? _currentBatch;
 
-  final Set<String> _inwardedPoItemIds = {};
+  final List<_InwardDraftLine> _draftLines = [];
+  bool _isSubmitting = false;
+  String? _submitError;
 
   num? _inwardQty;
+  final _mrpController = TextEditingController();
+  final _costPriceController = TextEditingController();
   final _batchController = TextEditingController();
   final _dateController = TextEditingController();
   final _remarksController = TextEditingController();
   DateTime? _expDate;
   String? _dateParseError;
-  String? _photoPath;
+
+  Set<String> get _inwardedPoItemIds =>
+      _draftLines.map((e) => e.item.id).toSet();
 
   @override
   void initState() {
@@ -71,47 +98,107 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
       _selectedSupplier = widget.initialSupplier ?? ref.read(selectedSupplierProvider);
     }
 
-    _currentItem = widget.item;
-    _currentBatch = widget.batch;
-
-    if (_currentBatch != null) {
-      _batchController.text = _currentBatch!.batchNo;
-      _expDate = _currentBatch!.expDate;
-      if (_expDate != null) {
-        _dateController.text = _formatDisplayDate(_expDate!);
-      }
+    if (widget.item != null) {
+      _loadItemIntoEditor(widget.item!, batch: widget.batch);
     }
   }
 
   @override
   void dispose() {
+    _mrpController.dispose();
+    _costPriceController.dispose();
     _batchController.dispose();
     _dateController.dispose();
     _remarksController.dispose();
     super.dispose();
   }
 
-  /// Finds matching PO item from the selected Purchase Order
-  PurchaseOrderItemModel? get _matchedPoItem {
-    if (_selectedPO == null || _currentItem == null) return null;
+  String _formatPrice(num value) {
+    final d = value.toDouble();
+    return d == d.roundToDouble() ? d.toInt().toString() : d.toStringAsFixed(2);
+  }
+
+  void _loadItemIntoEditor(
+    ItemModel item, {
+    PurchaseOrderItemModel? matchedPo,
+    BatchModel? batch,
+  }) {
+    _currentItem = item;
+    _currentBatch = batch;
+    _inwardQty = null;
+    _submitError = null;
+    _dateParseError = null;
+
+    final resolvedPo = matchedPo ?? _findMatchingPoItem(item);
+
+    final num? initialMrp = (resolvedPo != null && resolvedPo.mrp > 0)
+        ? resolvedPo.mrp
+        : (batch?.mrp != null && batch!.mrp! > 0 ? batch.mrp : item.mrp);
+    _mrpController.text =
+        (initialMrp != null && initialMrp > 0) ? _formatPrice(initialMrp) : '';
+
+    final num? initialCost = (resolvedPo != null && resolvedPo.costPrice > 0)
+        ? resolvedPo.costPrice
+        : item.costPrice;
+    _costPriceController.text = (initialCost != null && initialCost >= 0)
+        ? _formatPrice(initialCost)
+        : '';
+
+    _batchController.clear();
+    _dateController.clear();
+    _expDate = null;
+
+    if (batch != null) {
+      _batchController.text = batch.batchNo;
+      if (batch.expDate != null) {
+        _expDate = batch.expDate;
+        _dateController.text = _formatDisplayDate(batch.expDate!);
+      }
+    } else if (resolvedPo != null) {
+      if (resolvedPo.batchNo != null && resolvedPo.batchNo!.isNotEmpty) {
+        _batchController.text = resolvedPo.batchNo!;
+      }
+      if (resolvedPo.expDate != null && resolvedPo.expDate!.isNotEmpty) {
+        final parsed = DateTime.tryParse(resolvedPo.expDate!);
+        if (parsed != null) {
+          _expDate = parsed;
+          _dateController.text = _formatDisplayDate(parsed);
+        }
+      }
+    }
+  }
+
+  PurchaseOrderItemModel? _findMatchingPoItem(ItemModel item) {
+    if (_selectedPO == null) return null;
     for (final poItem in _selectedPO!.items) {
-      if (poItem.itemId == _currentItem!.id) return poItem;
+      if (poItem.itemId == item.id) return poItem;
       if (poItem.barcode != null &&
           poItem.barcode!.isNotEmpty &&
-          (poItem.barcode == _currentItem!.sku || poItem.barcode == _currentItem!.barcode)) {
+          (poItem.barcode == item.sku || poItem.barcode == item.barcode)) {
         return poItem;
       }
       if (poItem.itemCode != null &&
           poItem.itemCode!.isNotEmpty &&
-          (poItem.itemCode == _currentItem!.sku || poItem.itemCode == _currentItem!.barcode)) {
+          (poItem.itemCode == item.sku || poItem.itemCode == item.barcode)) {
         return poItem;
       }
     }
     return null;
   }
 
+  /// Finds matching PO item from the selected Purchase Order
+  PurchaseOrderItemModel? get _matchedPoItem =>
+      _currentItem == null ? null : _findMatchingPoItem(_currentItem!);
+
   String _formatDisplayDate(DateTime dt) {
     return '${dt.day}/${dt.month}/${dt.year}';
+  }
+
+  String _formatIsoDate(DateTime dt) {
+    final y = dt.year.toString().padLeft(4, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final d = dt.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
   }
 
   DateTime? _parseManualDate(String raw) {
@@ -192,24 +279,27 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
     setState(() => _inwardQty = val);
   }
 
-  Future<void> _addPhoto() async {
-    try {
-      final picker = ImagePicker();
-      final file = await picker.pickImage(
-        source: ImageSource.camera,
-        maxWidth: 1600,
-        imageQuality: 85,
-      );
-      if (file != null) setState(() => _photoPath = file.path);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Camera unavailable for photo capture.'),
-          ),
-        );
-      }
-    }
+  void _showErrorSnack(String message, {Color backgroundColor = AppColors.critical}) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: backgroundColor,
+      ),
+    );
+  }
+
+  void _clearCurrentEditor() {
+    _currentItem = null;
+    _currentBatch = null;
+    _inwardQty = null;
+    _mrpController.clear();
+    _costPriceController.clear();
+    _batchController.clear();
+    _dateController.clear();
+    _expDate = null;
+    _dateParseError = null;
   }
 
   void _showRemarksModal() {
@@ -289,6 +379,7 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
               name: po.supplierName,
               phone: po.supplierPhone,
             );
+            _draftLines.clear();
           });
           ref.read(selectedPurchaseOrderProvider.notifier).state = po;
           ref.read(selectedSupplierProvider.notifier).state = _selectedSupplier;
@@ -309,6 +400,9 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
       builder: (ctx) => _SupplierPickerSheet(
         onSelected: (supplier) {
           setState(() {
+            if (_selectedSupplier?.id != supplier.id) {
+              _draftLines.clear();
+            }
             _selectedSupplier = supplier;
             _selectedPO = null;
           });
@@ -335,18 +429,17 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
         onItemSelected: (poItem) {
           Navigator.pop(ctx);
           setState(() {
-            _currentItem = ItemModel(
-              id: poItem.itemId,
-              name: poItem.name,
-              sku: poItem.itemCode ?? poItem.barcode ?? '',
-              barcode: poItem.barcode,
-              mrp: poItem.mrp,
+            _loadItemIntoEditor(
+              ItemModel(
+                id: poItem.itemId,
+                name: poItem.name,
+                sku: poItem.itemCode ?? poItem.barcode ?? '',
+                barcode: poItem.barcode,
+                mrp: poItem.mrp,
+                costPrice: poItem.costPrice,
+              ),
+              matchedPo: poItem,
             );
-            _inwardQty = null;
-            _batchController.clear();
-            _dateController.clear();
-            _expDate = null;
-            _dateParseError = null;
           });
         },
       ),
@@ -355,13 +448,11 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
 
   Future<void> _scanBarcode() async {
     if (_selectedSupplier == null && _selectedPO == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select a Purchase Order or Supplier first.'),
-          backgroundColor: AppColors.warning,
-        ),
+      _showErrorSnack(
+        'Please select a Supplier or Purchase Order first.',
+        backgroundColor: AppColors.warning,
       );
-      _showPurchaseOrderPicker();
+      _showSupplierPicker();
       return;
     }
 
@@ -372,25 +463,18 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
 
     if (scannedItem != null && scannedItem is ItemModel) {
       setState(() {
-        _currentItem = scannedItem;
-        _inwardQty = null;
-        _batchController.clear();
-        _dateController.clear();
-        _expDate = null;
-        _dateParseError = null;
+        _loadItemIntoEditor(scannedItem);
       });
     }
   }
 
   Future<void> _searchProduct() async {
     if (_selectedSupplier == null && _selectedPO == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select a Purchase Order or Supplier first.'),
-          backgroundColor: AppColors.warning,
-        ),
+      _showErrorSnack(
+        'Please select a Supplier or Purchase Order first.',
+        backgroundColor: AppColors.warning,
       );
-      _showPurchaseOrderPicker();
+      _showSupplierPicker();
       return;
     }
 
@@ -401,46 +485,34 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
 
     if (selectedItem != null && selectedItem is ItemModel) {
       setState(() {
-        _currentItem = selectedItem;
-        _inwardQty = null;
-        _batchController.clear();
-        _dateController.clear();
-        _expDate = null;
-        _dateParseError = null;
+        _loadItemIntoEditor(selectedItem);
       });
     }
   }
 
-  Future<void> _submitInward({required bool nextItem}) async {
-    if (_selectedSupplier == null && _selectedPO == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select a Purchase Order or Supplier.'),
-          backgroundColor: AppColors.critical,
-        ),
-      );
-      _showPurchaseOrderPicker();
-      return;
-    }
-
+  _InwardDraftLine? _validateCurrentLine() {
     if (_currentItem == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please scan or select a product.'),
-          backgroundColor: AppColors.critical,
-        ),
-      );
-      return;
+      _showErrorSnack('Please scan or select a product.');
+      return null;
     }
 
     if (_inwardQty == null || _inwardQty! <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter inward quantity before saving.'),
-          backgroundColor: AppColors.critical,
-        ),
-      );
-      return;
+      _showErrorSnack('Please enter inward quantity before saving.');
+      return null;
+    }
+
+    final costRaw = _costPriceController.text.trim();
+    final costPrice = double.tryParse(costRaw);
+    if (costPrice == null || costPrice < 0) {
+      _showErrorSnack('Please enter a valid Purchase Rate (Cost Price).');
+      return null;
+    }
+
+    final mrpRaw = _mrpController.text.trim();
+    final mrp = double.tryParse(mrpRaw);
+    if (mrp == null || mrp <= 0) {
+      _showErrorSnack('MRP is compulsory and must be greater than 0.');
+      return null;
     }
 
     final rawDate = _dateController.text.trim();
@@ -449,89 +521,195 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
       if (parsed != null) {
         _expDate = parsed;
       } else if (_expDate == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Invalid expiry date format. Use DDMMYYYY or MMYYYY.'),
-            backgroundColor: AppColors.critical,
-          ),
-        );
-        return;
+        _showErrorSnack('Invalid expiry date format. Use DDMMYYYY or MMYYYY.');
+        return null;
       }
     }
 
-    final controller = ref.read(observationSubmissionProvider.notifier);
+    if (_expDate == null) {
+      _showErrorSnack('Expiry Date is compulsory.');
+      return null;
+    }
+
+    final matchedPo = _matchedPoItem;
+    if (_selectedPO != null && matchedPo == null) {
+      _showErrorSnack(
+        'This item is not in PO #${_selectedPO!.poNumber}. Clear the PO to generate a new PO.',
+      );
+      return null;
+    }
+
+    final batchText = _batchController.text.trim();
+
+    return _InwardDraftLine(
+      item: _currentItem!,
+      poItemId: matchedPo?.poItemId,
+      qty: _inwardQty!,
+      costPrice: costPrice,
+      mrp: mrp,
+      expDate: _expDate!,
+      batchNo: batchText.isNotEmpty ? batchText : _currentBatch?.batchNo,
+    );
+  }
+
+  void _addCurrentAndNextItem() {
+    if (_selectedSupplier == null && _selectedPO == null) {
+      _showErrorSnack('Please select a Supplier or Purchase Order.');
+      return;
+    }
+
+    final line = _validateCurrentLine();
+    if (line == null) return;
+
+    final supplierLabel =
+        _selectedSupplier?.name ?? _selectedPO?.supplierName ?? 'Supplier';
+
+    setState(() {
+      _draftLines.add(line);
+      _clearCurrentEditor();
+      _submitError = null;
+    });
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Added to $supplierLabel (${_draftLines.length} item${_draftLines.length == 1 ? '' : 's'}). Scan next item or generate PO.',
+        ),
+        backgroundColor: AppColors.success,
+      ),
+    );
+  }
+
+  Future<void> _submitGroupedPO({bool includeCurrent = false}) async {
+    if (_selectedSupplier == null && _selectedPO == null) {
+      _showErrorSnack('Please select a Supplier or Purchase Order.');
+      return;
+    }
+
+    if (includeCurrent && _currentItem != null) {
+      final line = _validateCurrentLine();
+      if (line == null) return;
+      setState(() {
+        _draftLines.add(line);
+        _clearCurrentEditor();
+      });
+    }
+
+    if (_draftLines.isEmpty) {
+      _showErrorSnack('Add at least one item before submitting.');
+      return;
+    }
+
+    if (_selectedPO != null && _draftLines.any((l) => l.poItemId == null)) {
+      _showErrorSnack(
+        'One or more items are not linked to PO #${_selectedPO!.poNumber}.',
+      );
+      return;
+    }
+
+    final repo = ref.read(purchaseRepositoryProvider);
     final branches = ref.read(branchesProvider).value;
     final branchId = ref.read(selectedBranchIdProvider) ??
         ref.read(authControllerProvider).user?.branchId ??
         (branches != null && branches.isNotEmpty ? branches.first.id : '1');
-    final batchText = _batchController.text.trim();
-
     final supplierId = _selectedSupplier?.id ?? _selectedPO?.supplierId ?? '1';
+    final supplierName =
+        _selectedSupplier?.name ?? _selectedPO?.supplierName ?? 'Supplier';
+    final remarks = _remarksController.text.trim();
 
-    // Auto-prefix PO reference in remarks
-    final poPrefix = _selectedPO != null ? '[PO: ${_selectedPO!.poNumber}] ' : '';
-    final rawRemarks = _remarksController.text.trim();
-    final combinedRemarks = '$poPrefix$rawRemarks'.trim();
+    setState(() {
+      _isSubmitting = true;
+      _submitError = null;
+    });
 
-    final result = await controller.submit(
-      type: 'stock_count',
-      itemId: _currentItem!.id,
-      branchId: branchId,
-      supplierId: supplierId,
-      batchNo: batchText.isNotEmpty ? batchText : _currentBatch?.batchNo,
-      expDateObserved: _expDate,
-      physicalQty: _inwardQty!,
-      remarks: combinedRemarks.isEmpty ? null : combinedRemarks,
-      photoPath: _photoPath,
-    );
+    try {
+      String summaryTitle;
+      String confirmType;
 
-    if (!mounted) return;
-    if (result != null) {
-      _inwardedPoItemIds.add(_currentItem!.id);
+      if (_selectedPO != null) {
+        final itemsPayload = _draftLines
+            .map((l) => {
+                  'po_item_id': int.tryParse(l.poItemId!) ?? l.poItemId,
+                  'received_qty': l.qty.toInt(),
+                  'cost_price': l.costPrice,
+                  'mrp': l.mrp,
+                  if (l.batchNo != null && l.batchNo!.isNotEmpty)
+                    'batch_no': l.batchNo,
+                  'exp_date': _formatIsoDate(l.expDate),
+                })
+            .toList();
 
-      if (nextItem) {
-        setState(() {
-          _currentItem = null;
-          _currentBatch = null;
-          _inwardQty = null;
-          _batchController.clear();
-          _dateController.clear();
-          _remarksController.clear();
-          _expDate = null;
-          _photoPath = null;
-          _dateParseError = null;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              _selectedPO != null
-                  ? 'Item inwarded for ${_selectedPO!.poNumber}! Scan next item.'
-                  : 'Item submitted for approval! Scan next item.',
-            ),
-            backgroundColor: AppColors.success,
-          ),
+        await repo.inwardPurchaseOrder(
+          poId: _selectedPO!.id,
+          remarks: remarks.isEmpty ? null : remarks,
+          items: itemsPayload,
         );
+        summaryTitle =
+            '${_selectedPO!.poNumber} ($supplierName • ${_draftLines.length} item${_draftLines.length == 1 ? '' : 's'})';
+        confirmType = 'po_inward';
       } else {
-        ref.read(selectedPurchaseOrderProvider.notifier).state = null;
-        ref.read(selectedSupplierProvider.notifier).state = null;
+        final itemsPayload = _draftLines
+            .map((l) => {
+                  'item_id': int.tryParse(l.item.id) ?? l.item.id,
+                  'qty': l.qty,
+                  'cost_price': l.costPrice,
+                  'mrp': l.mrp,
+                  if (l.batchNo != null && l.batchNo!.isNotEmpty)
+                    'batch_no': l.batchNo,
+                  'exp_date': _formatIsoDate(l.expDate),
+                })
+            .toList();
+
+        final createdPo = await repo.createPurchaseOrder(
+          supplierId: supplierId,
+          branchId: branchId,
+          remarks: remarks.isEmpty ? null : remarks,
+          items: itemsPayload,
+        );
+        summaryTitle =
+            '${createdPo.poNumber} ($supplierName • ${createdPo.items.isNotEmpty ? createdPo.items.length : _draftLines.length} item${_draftLines.length == 1 ? '' : 's'})';
+        confirmType = 'purchase_order';
+      }
+
+      if (!mounted) return;
+      ref.read(selectedPurchaseOrderProvider.notifier).state = null;
+      ref.read(selectedSupplierProvider.notifier).state = null;
+      ref.invalidate(purchaseOrdersProvider);
+      ref.invalidate(openPurchaseOrdersProvider);
+
+      setState(() {
+        _isSubmitting = false;
         _selectedPO = null;
         _selectedSupplier = null;
-        context.pushReplacement(
-          '/submission-confirmation',
-          extra: {
-            'itemName': _currentItem!.name,
-            'type': 'inward',
-          },
-        );
-      }
+        _draftLines.clear();
+        _clearCurrentEditor();
+        _remarksController.clear();
+      });
+
+      context.pushReplacement(
+        '/submission-confirmation',
+        extra: {
+          'itemName': summaryTitle,
+          'type': confirmType,
+        },
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      setState(() {
+        _isSubmitting = false;
+        _submitError = msg;
+      });
+      _showErrorSnack(msg);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final submission = ref.watch(observationSubmissionProvider);
-    final isSubmitting = submission.status == SubmissionStatus.submitting;
     final matchedPo = _matchedPoItem;
+    final totalDraftQty = _draftLines.fold<num>(0, (acc, l) => acc + l.qty);
+    final totalDraftAmt =
+        _draftLines.fold<double>(0, (acc, l) => acc + (l.qty * l.costPrice));
 
     return PopScope(
       canPop: true,
@@ -543,35 +721,31 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Inward / Stock Receive'),
+          title: const Text('Inward / Purchase Order'),
           actions: [
             Container(
               margin: const EdgeInsets.only(right: AppSpacing.md),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
-                color: _selectedPO != null
-                    ? AppColors.primaryBlue.withValues(alpha: 0.12)
-                    : AppColors.successBg,
+                color: AppColors.primaryBlue.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: _selectedPO != null
-                      ? AppColors.primaryBlueLight
-                      : AppColors.success.withValues(alpha: 0.3),
+                  color: AppColors.primaryBlueLight,
                 ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    _selectedPO != null ? Icons.receipt_long_rounded : Icons.verified_outlined,
-                    color: _selectedPO != null ? AppColors.primaryBlue : AppColors.success,
+                  const Icon(
+                    Icons.receipt_long_rounded,
+                    color: AppColors.primaryBlue,
                     size: 13,
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    _selectedPO != null ? 'PO-Linked Mode' : 'Web Approval Mode',
-                    style: TextStyle(
-                      color: _selectedPO != null ? AppColors.primaryBlue : AppColors.success,
+                    _selectedPO != null ? 'PO-Linked Mode' : 'New PO (Grouped)',
+                    style: const TextStyle(
+                      color: AppColors.primaryBlue,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                     ),
@@ -613,7 +787,7 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                                 child: Text(
                                   _selectedPO != null
                                       ? 'Step 1: Purchase Order'
-                                      : 'Step 1: PO / Supplier',
+                                      : 'Step 1: Supplier / PO',
                                   style: AppTextStyles.label.copyWith(fontSize: 12),
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -629,7 +803,7 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                               minimumSize: const Size(50, 24),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
-                            child: const Text('Change PO', style: TextStyle(fontSize: 12)),
+                            child: const Text('Select PO', style: TextStyle(fontSize: 12)),
                           ),
                           const SizedBox(width: 8),
                           TextButton(
@@ -637,7 +811,7 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                               setState(() {
                                 _selectedPO = null;
                                 _selectedSupplier = null;
-                                _inwardedPoItemIds.clear();
+                                _draftLines.clear();
                               });
                               ref.read(selectedPurchaseOrderProvider.notifier).state = null;
                               ref.read(selectedSupplierProvider.notifier).state = null;
@@ -661,7 +835,7 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                     ),
                     const SizedBox(height: 8),
 
-                    // Case A: PO Selected (Option 1)
+                    // Case A: Existing Open PO Selected
                     if (_selectedPO != null) ...[
                       Container(
                         padding: const EdgeInsets.all(12),
@@ -714,7 +888,7 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                                 ),
                                 const SizedBox(width: 8),
                                 Text(
-                                  '${_inwardedPoItemIds.length} of ${_selectedPO!.items.length} scanned',
+                                  '${_inwardedPoItemIds.length} of ${_selectedPO!.items.length} added',
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
@@ -774,7 +948,7 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                         ),
                       ),
                     ]
-                    // Case B: Direct Supplier Selected (No PO)
+                    // Case B: Supplier Selected -> New Grouped PO
                     else if (_selectedSupplier != null) ...[
                       Row(
                         children: [
@@ -811,26 +985,22 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                               ],
                             ),
                           ),
+                          TextButton(
+                            onPressed: _showSupplierPicker,
+                            child: const Text('Change', style: TextStyle(fontSize: 12)),
+                          ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-                      InkWell(
-                        onTap: _showPurchaseOrderPicker,
-                        child: Text(
-                          'Tip: Tap here to link this inward to an existing PO',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: AppColors.primaryBlue,
-                            decoration: TextDecoration.underline,
-                          ),
-                        ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'All items added below will be grouped into 1 Purchase Order for this supplier.',
+                        style: AppTextStyles.captionMuted.copyWith(fontSize: 11),
                       ),
                     ]
-                    // Case C: Neither PO nor Supplier selected
+                    // Case C: Neither Supplier nor PO selected
                     else ...[
-                      // Primary: Select Purchase Order
                       InkWell(
-                        onTap: _showPurchaseOrderPicker,
+                        onTap: _showSupplierPicker,
                         borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -848,7 +1018,7 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                                   shape: BoxShape.circle,
                                 ),
                                 child: const Icon(
-                                  Icons.receipt_long_rounded,
+                                  Icons.local_shipping_rounded,
                                   color: Colors.white,
                                   size: 16,
                                 ),
@@ -859,7 +1029,7 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Select Purchase Order (Recommended)',
+                                      'Select Supplier (Create New PO)',
                                       style: TextStyle(
                                         color: AppColors.primaryBlue,
                                         fontWeight: FontWeight.w700,
@@ -867,7 +1037,7 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                                       ),
                                     ),
                                     Text(
-                                      'Inward delivery against approved PO',
+                                      'Group multiple items into 1 Purchase Order',
                                       style: TextStyle(
                                         color: AppColors.textSecondary,
                                         fontSize: 11,
@@ -885,9 +1055,8 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      // Secondary: Direct Vendor Inward
                       InkWell(
-                        onTap: _showSupplierPicker,
+                        onTap: _showPurchaseOrderPicker,
                         borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -899,10 +1068,10 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                           child: const Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.business_outlined, size: 15, color: AppColors.textSecondary),
+                              Icon(Icons.receipt_long_rounded, size: 15, color: AppColors.textSecondary),
                               SizedBox(width: 6),
                               Text(
-                                'Or Direct Inward without PO (Ad-hoc)',
+                                'Or Select Existing Open PO',
                                 style: TextStyle(
                                   color: AppColors.textSecondary,
                                   fontWeight: FontWeight.w600,
@@ -919,6 +1088,105 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
               ),
               const SizedBox(height: AppSpacing.sm),
 
+              // GROUPED ITEMS CARD (shows all staged items grouped under current supplier)
+              if (_draftLines.isNotEmpty) ...[
+                AppCard(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.playlist_add_check_rounded,
+                            size: 18,
+                            color: AppColors.primaryBlue,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '${_selectedSupplier?.name ?? _selectedPO?.supplierName ?? 'Supplier'} (${_draftLines.length} item${_draftLines.length == 1 ? '' : 's'})',
+                              style: AppTextStyles.bodyStrong.copyWith(fontSize: 13),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          Text(
+                            'Qty: ${_formatPrice(totalDraftQty)} • ₹${totalDraftAmt.toStringAsFixed(0)}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.success,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      const Divider(height: 1),
+                      ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: _draftLines.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (ctx, i) {
+                          final line = _draftLines[i];
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        line.item.name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Qty: ${_formatPrice(line.qty)} • Rate: ₹${_formatPrice(line.costPrice)} • MRP: ₹${_formatPrice(line.mrp)}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                      Text(
+                                        'Exp: ${_formatDisplayDate(line.expDate)}'
+                                        '${line.batchNo != null && line.batchNo!.isNotEmpty ? ' • Batch: ${line.batchNo}' : ''}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppColors.primaryBlue,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 18,
+                                    color: AppColors.critical,
+                                  ),
+                                  tooltip: 'Remove item',
+                                  onPressed: () {
+                                    setState(() => _draftLines.removeAt(i));
+                                  },
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
+
               // STEP 2: Product Barcode Scan / Lookup
               if (_currentItem == null)
                 AppCard(
@@ -932,14 +1200,16 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Step 2: Scan Product Barcode',
+                        _draftLines.isEmpty
+                            ? 'Step 2: Add Product'
+                            : 'Add Another Item to Group',
                         style: AppTextStyles.h3.copyWith(fontSize: 15),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         _selectedPO != null
                             ? 'Scan incoming box barcode to match with PO #${_selectedPO!.poNumber}.'
-                            : 'Scan product or search item to add inward quantity.',
+                            : 'Scan barcode or search item to add to this supplier PO.',
                         textAlign: TextAlign.center,
                         style: AppTextStyles.captionMuted,
                       ),
@@ -1026,31 +1296,13 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                                   'SKU / Code: ${_currentItem!.sku}',
                                   style: AppTextStyles.captionMuted,
                                 ),
-                                if (_currentItem!.mrp != null) ...[
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    'MRP: ₹${_currentItem!.mrp}',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 13,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ],
                               ],
                             ),
                           ),
                           IconButton(
                             icon: const Icon(Icons.close, size: 18),
                             tooltip: 'Clear product',
-                            onPressed: () => setState(() {
-                              _currentItem = null;
-                              _currentBatch = null;
-                              _inwardQty = null;
-                              _expDate = null;
-                              _batchController.clear();
-                              _dateController.clear();
-                            }),
+                            onPressed: () => setState(_clearCurrentEditor),
                           ),
                         ],
                       ),
@@ -1127,7 +1379,7 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                 ),
                 const SizedBox(height: AppSpacing.sm),
 
-                // Inward Quantity Card with PO Variance Feedback
+                // Inward Quantity Card
                 AppCard(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.md,
@@ -1136,7 +1388,7 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                   child: Column(
                     children: [
                       Text(
-                        'Inward Quantity (Stock Arrived)',
+                        'Inward Quantity *',
                         style: AppTextStyles.label.copyWith(fontSize: 12),
                       ),
                       const SizedBox(height: 8),
@@ -1172,7 +1424,6 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                         ),
                       ),
 
-                      // Real-time PO Variance Feedback Pill
                       if (matchedPo != null) ...[
                         const SizedBox(height: 8),
                         if (_inwardQty == null)
@@ -1234,7 +1485,78 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                 ),
                 const SizedBox(height: AppSpacing.sm),
 
-                // Batch & Expiry Card
+                // Pricing Card: Editable Purchase Rate + Compulsory MRP
+                AppCard(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.currency_rupee_rounded,
+                            size: 16,
+                            color: AppColors.primaryBlue,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Purchase Rate & MRP *',
+                            style: AppTextStyles.label.copyWith(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _costPriceController,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                labelText: 'Purchase Rate (₹) *',
+                                hintText: '0.00',
+                                prefixText: '₹ ',
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                                  borderSide: const BorderSide(color: AppColors.border),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: TextField(
+                              controller: _mrpController,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                labelText: 'MRP (₹) *',
+                                hintText: '0.00',
+                                prefixText: '₹ ',
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                                  borderSide: const BorderSide(color: AppColors.border),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+
+                // Batch & Compulsory Expiry Date Card
                 AppCard(
                   padding: const EdgeInsets.all(AppSpacing.md),
                   child: Column(
@@ -1249,7 +1571,7 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            'Batch & Expiry Date (Optional)',
+                            'Batch & Expiry Date *',
                             style: AppTextStyles.label.copyWith(fontSize: 12),
                           ),
                         ],
@@ -1277,11 +1599,11 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                         keyboardType: TextInputType.number,
                         decoration: InputDecoration(
                           isDense: true,
-                          labelText: 'Observed Expiry Date',
+                          labelText: 'Expiry Date *',
                           hintText: 'DDMMYYYY (e.g. 15102026) or MMYYYY',
                           helperText: _expDate != null
                               ? 'Valid date: ${_formatDisplayDate(_expDate!)}'
-                              : 'Format: DDMMYYYY or MMYYYY',
+                              : 'Required — Format: DDMMYYYY or MMYYYY',
                           helperStyle: TextStyle(
                             color: _expDate != null ? AppColors.success : AppColors.textMuted,
                             fontSize: 11,
@@ -1311,26 +1633,26 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
+              ],
 
-                // Remarks field button
+              if (_selectedSupplier != null || _selectedPO != null)
                 _CompactPillButton(
                   icon: _remarksController.text.trim().isNotEmpty
                       ? Icons.check_circle_rounded
                       : Icons.edit_note_rounded,
                   label: _remarksController.text.trim().isNotEmpty
                       ? 'Remarks: ${_remarksController.text.trim()}'
-                      : 'Add Remarks (Optional)',
+                      : 'Add PO / Inward Remarks (Optional)',
                   color: _remarksController.text.trim().isNotEmpty
                       ? AppColors.primaryBlue
                       : AppColors.textSecondary,
                   onTap: _showRemarksModal,
                 ),
-              ],
 
-              if (submission.status == SubmissionStatus.failure) ...[
+              if (_submitError != null) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  submission.errorMessage ?? 'Submission failed. Please try again.',
+                  _submitError!,
                   style: const TextStyle(color: AppColors.critical, fontSize: 12),
                   textAlign: TextAlign.center,
                 ),
@@ -1338,7 +1660,7 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
             ],
           ),
         ),
-        bottomNavigationBar: _currentItem == null
+        bottomNavigationBar: (_currentItem == null && _draftLines.isEmpty)
             ? null
             : SafeArea(
                 child: Padding(
@@ -1349,50 +1671,33 @@ class _InwardEntryScreenState extends ConsumerState<InwardEntryScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // Button 1: Save & Next Item
-                      AppButton(
-                        label: 'Save & Next Item',
-                        loading: isSubmitting,
-                        onPressed: isSubmitting
-                            ? null
-                            : () => _submitInward(nextItem: true),
-                      ),
-                      const SizedBox(height: 6),
-                      // Button 2: Save & Finish
-                      AppButton(
-                        label: 'Save & Finish (Submit to POS)',
-                        variant: AppButtonVariant.secondary,
-                        onPressed: isSubmitting
-                            ? null
-                            : () => _submitInward(nextItem: false),
-                      ),
-                      const SizedBox(height: 6),
-                      // Button 3: Add Photo
-                      OutlinedButton.icon(
-                        icon: Icon(
-                          _photoPath != null ? Icons.check_circle : Icons.camera_alt_outlined,
-                          size: 18,
-                          color: _photoPath != null ? AppColors.success : AppColors.primaryBlue,
+                      if (_currentItem != null) ...[
+                        AppButton(
+                          label: 'Add Item & Scan Next',
+                          onPressed: _isSubmitting ? null : _addCurrentAndNextItem,
                         ),
-                        label: Text(
-                          _photoPath != null ? 'Photo Attached' : 'Add Photo (Optional)',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: _photoPath != null ? AppColors.success : AppColors.primaryBlue,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        const SizedBox(height: 6),
+                        AppButton(
+                          label: _selectedPO != null
+                              ? 'Add & Receive PO (${_draftLines.length + 1} item${_draftLines.isEmpty ? '' : 's'})'
+                              : 'Add & Generate PO (${_draftLines.length + 1} item${_draftLines.isEmpty ? '' : 's'})',
+                          variant: AppButtonVariant.secondary,
+                          loading: _isSubmitting,
+                          onPressed: _isSubmitting
+                              ? null
+                              : () => _submitGroupedPO(includeCurrent: true),
                         ),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(40),
-                          side: BorderSide(
-                            color: _photoPath != null ? AppColors.success : AppColors.border,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                          ),
+                      ] else if (_draftLines.isNotEmpty) ...[
+                        AppButton(
+                          label: _selectedPO != null
+                              ? 'Receive PO (${_draftLines.length} item${_draftLines.length == 1 ? '' : 's'})'
+                              : 'Generate Purchase Order (${_draftLines.length} item${_draftLines.length == 1 ? '' : 's'})',
+                          loading: _isSubmitting,
+                          onPressed: _isSubmitting
+                              ? null
+                              : () => _submitGroupedPO(includeCurrent: false),
                         ),
-                        onPressed: _addPhoto,
-                      ),
+                      ],
                     ],
                   ),
                 ),

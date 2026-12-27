@@ -55,7 +55,8 @@ void main() {
       expect(order.isOutForDelivery, isTrue);
       expect(order.isAssigned, isFalse);
       expect(order.isDelivered, isFalse);
-      expect(order.isCashOnDelivery, isTrue);
+      expect(order.isCashCollected, isTrue);
+      expect(order.isCashOnDelivery, isFalse);
       expect(order.isPaidOnline, isFalse);
       expect(order.notes, 'Call before reaching');
       expect(order.deliveryNote, 'Leave at guard room');
@@ -127,26 +128,92 @@ void main() {
       expect(json['ending_km'], 1512.5);
     });
 
-    test('marks cash order as isCashCollected once delivered/completed', () {
-      const activeCod = RiderOrderModel(
+    test('maps POS payment modes (upi, cash, card, pending, split, cod) accurately', () {
+      const codActive = RiderOrderModel(
         id: 60,
         invoiceNo: 'BILL-60',
         status: 'out_for_delivery',
         statusLabel: 'Out for Delivery',
         totalAmount: 1275.0,
-        paymentStatus: 'cash',
+        paymentStatus: 'cod',
         customerName: 'Jayshree',
         customerPhone: '9427034706',
       );
-      expect(activeCod.isCashCollected, isFalse);
+      expect(codActive.isCashCollected, isFalse);
+      expect(codActive.isCod, isTrue);
 
-      final completedCod = activeCod.copyWith(
+      final completedCod = codActive.copyWith(
         status: 'completed',
         statusLabel: 'Completed',
       );
       expect(completedCod.isDelivered, isTrue);
       expect(completedCod.isCashCollected, isTrue);
       expect(completedCod.isPaidOnline, isFalse);
+
+      const posCash = RiderOrderModel(
+        id: 61,
+        invoiceNo: 'BILL-61',
+        status: 'assigned',
+        statusLabel: 'Assigned',
+        totalAmount: 500.0,
+        paymentStatus: 'cash',
+        customerName: 'POS Cash',
+        customerPhone: '9000000001',
+      );
+      expect(posCash.isCashCollected, isTrue);
+
+      const posUpi = RiderOrderModel(
+        id: 62,
+        invoiceNo: 'BILL-62',
+        status: 'assigned',
+        statusLabel: 'Assigned',
+        totalAmount: 500.0,
+        paymentStatus: 'upi',
+        customerName: 'POS UPI',
+        customerPhone: '9000000002',
+      );
+      expect(posUpi.isUpi, isTrue);
+      expect(posUpi.isPaidOnline, isTrue);
+
+      const posCard = RiderOrderModel(
+        id: 63,
+        invoiceNo: 'BILL-63',
+        status: 'assigned',
+        statusLabel: 'Assigned',
+        totalAmount: 500.0,
+        paymentStatus: 'card',
+        customerName: 'POS Card',
+        customerPhone: '9000000003',
+      );
+      expect(posCard.isCard, isTrue);
+      expect(posCard.isPaidOnline, isTrue);
+
+      const posCredit = RiderOrderModel(
+        id: 64,
+        invoiceNo: 'BILL-64',
+        status: 'assigned',
+        statusLabel: 'Assigned',
+        totalAmount: 500.0,
+        paymentStatus: 'pending',
+        customerName: 'POS Credit',
+        customerPhone: '9000000004',
+      );
+      expect(posCredit.isPaymentPending, isTrue);
+      expect(posCredit.isCashCollected, isFalse);
+
+      const posSplit = RiderOrderModel(
+        id: 65,
+        invoiceNo: 'BILL-65',
+        status: 'assigned',
+        statusLabel: 'Assigned',
+        totalAmount: 1275.0,
+        paymentStatus: 'split',
+        paymentNote: 'Cash ₹500 + UPI ₹775',
+        customerName: 'POS Split',
+        customerPhone: '9000000005',
+      );
+      expect(posSplit.isSplit, isTrue);
+      expect(posSplit.paymentNote, 'Cash ₹500 + UPI ₹775');
     });
 
     test('parses branch id and title on RiderOrderModel and VehicleModel', () {

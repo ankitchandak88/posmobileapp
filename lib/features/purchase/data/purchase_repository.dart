@@ -75,4 +75,53 @@ class PurchaseRepository {
         : raw as Map<String, dynamic>;
     return PurchaseOrderModel.fromJson(data);
   }
+
+  Future<PurchaseOrderModel> createPurchaseOrder({
+    required String supplierId,
+    String? branchId,
+    String? poDate,
+    String? remarks,
+    required List<Map<String, dynamic>> items,
+  }) async {
+    final response = await _apiClient.request(
+      ApiConstants.purchaseOrders,
+      method: 'POST',
+      data: {
+        'supplier_id': int.tryParse(supplierId) ?? supplierId,
+        if (branchId != null) 'branch_id': int.tryParse(branchId) ?? branchId,
+        if (poDate != null && poDate.isNotEmpty) 'po_date': poDate,
+        if (remarks != null && remarks.trim().isNotEmpty)
+          'remarks': remarks.trim(),
+        'items': items,
+      },
+    );
+
+    final raw = response.data;
+    final data = raw is Map && raw['data'] != null
+        ? raw['data'] as Map<String, dynamic>
+        : raw as Map<String, dynamic>;
+    return PurchaseOrderModel.fromJson(data);
+  }
+
+  Future<Map<String, dynamic>> inwardPurchaseOrder({
+    required String poId,
+    String? remarks,
+    String? supplierChallanNo,
+    required List<Map<String, dynamic>> items,
+  }) async {
+    final response = await _apiClient.request(
+      ApiConstants.purchaseOrderInward(poId),
+      method: 'POST',
+      data: {
+        if (supplierChallanNo != null && supplierChallanNo.trim().isNotEmpty)
+          'supplier_challan_no': supplierChallanNo.trim(),
+        if (remarks != null && remarks.trim().isNotEmpty)
+          'remarks': remarks.trim(),
+        'items': items,
+      },
+    );
+
+    final raw = response.data;
+    return raw is Map<String, dynamic> ? raw : <String, dynamic>{};
+  }
 }

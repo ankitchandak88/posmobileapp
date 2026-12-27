@@ -89,6 +89,8 @@ class PurchaseOrderItemModel {
     this.receivedQty = 0,
     this.costPrice = 0,
     this.mrp = 0,
+    this.batchNo,
+    this.expDate,
   });
 
   final String id;
@@ -101,6 +103,8 @@ class PurchaseOrderItemModel {
   final num receivedQty;
   final num costPrice;
   final num mrp;
+  final String? batchNo;
+  final String? expDate;
 
   factory PurchaseOrderItemModel.fromJson(Map<String, dynamic> json) {
     return PurchaseOrderItemModel(
@@ -114,6 +118,8 @@ class PurchaseOrderItemModel {
       receivedQty: parseNum(json['received_qty']) ?? 0,
       costPrice: parseNum(json['cost_price']) ?? 0,
       mrp: parseNum(json['mrp']) ?? 0,
+      batchNo: json['batch_no'] as String?,
+      expDate: json['exp_date'] as String?,
     );
   }
 
@@ -128,5 +134,7 @@ class PurchaseOrderItemModel {
         'received_qty': receivedQty,
         'cost_price': costPrice,
         'mrp': mrp,
+        if (batchNo != null) 'batch_no': batchNo,
+        if (expDate != null) 'exp_date': expDate,
       };
 }

@@ -16,6 +16,7 @@ class ItemModel {
     this.barcode,
     this.mrp,
     this.sellPrice,
+    this.costPrice,
     this.imageUrl,
     this.categoryName,
     this.brandId,
@@ -28,6 +29,7 @@ class ItemModel {
   final String? barcode;
   final num? mrp;
   final num? sellPrice;
+  final num? costPrice;
   final String? imageUrl;
   final String? categoryName;
 
@@ -44,6 +46,7 @@ class ItemModel {
       barcode: json['ean_upc_code'] as String?,
       mrp: parseNum(json['mrp']),
       sellPrice: parseNum(json['sell_price']),
+      costPrice: parseNum(json['cost_price']),
       imageUrl: json['image_url'] as String?,
       categoryName: json['category_name'] as String?,
       brandId: json['brand_id']?.toString(),

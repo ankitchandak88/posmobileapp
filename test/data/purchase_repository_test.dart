@@ -141,5 +141,89 @@ void main() {
       expect(po.items.first.name, 'Pedigree 10kg');
       expect(po.items.first.orderedQty, 25);
     });
+
+    test('createPurchaseOrder posts grouped supplier PO items', () async {
+      setupMockClient({
+        'data': {
+          'id': '901',
+          'po_number': 'PO-2026-0901',
+          'supplier_id': '7',
+          'supplier_name': 'ABK Imports',
+          'branch_id': '1',
+          'status': 'Open',
+          'total_qty': 10,
+          'total_items': 2,
+          'items': [
+            {
+              'id': '1',
+              'po_item_id': '1',
+              'item_id': '7322',
+              'name': 'My Beau 300ml',
+              'ordered_qty': 6,
+              'cost_price': 920,
+              'mrp': 1450,
+              'exp_date': '2028-06-16',
+            },
+            {
+              'id': '2',
+              'po_item_id': '2',
+              'item_id': '7323',
+              'name': 'Whiskas 3kg',
+              'ordered_qty': 4,
+              'cost_price': 600,
+              'mrp': 950,
+              'exp_date': '2027-12-31',
+            },
+          ],
+        },
+      }, statusCode: 201);
+
+      final po = await repository.createPurchaseOrder(
+        supplierId: '7',
+        branchId: '1',
+        items: [
+          {
+            'item_id': 7322,
+            'qty': 6,
+            'cost_price': 920,
+            'mrp': 1450,
+            'exp_date': '2028-06-16',
+          },
+          {
+            'item_id': 7323,
+            'qty': 4,
+            'cost_price': 600,
+            'mrp': 950,
+            'exp_date': '2027-12-31',
+          },
+        ],
+      );
+
+      expect(lastOptions.path, ApiConstants.purchaseOrders);
+      expect(lastOptions.method, 'POST');
+      expect(po.poNumber, 'PO-2026-0901');
+      expect(po.items, hasLength(2));
+      expect(po.items.first.expDate, '2028-06-16');
+    });
+
+    test('inwardPurchaseOrder posts GRN items to PO inward endpoint', () async {
+      setupMockClient({'message': 'PO inwarded'});
+
+      await repository.inwardPurchaseOrder(
+        poId: '501',
+        items: [
+          {
+            'po_item_id': 1,
+            'received_qty': 10,
+            'cost_price': 800,
+            'mrp': 1250,
+            'exp_date': '2028-01-31',
+          },
+        ],
+      );
+
+      expect(lastOptions.path, ApiConstants.purchaseOrderInward('501'));
+      expect(lastOptions.method, 'POST');
+    });
   });
 }

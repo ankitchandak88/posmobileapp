@@ -15,6 +15,9 @@ import 'package:urban_pets_verify/features/auth/data/user_model.dart';
 import 'package:urban_pets_verify/features/auth/state/auth_providers.dart';
 import 'package:urban_pets_verify/features/dashboard/data/branch_repository.dart';
 import 'package:urban_pets_verify/features/dashboard/state/dashboard_providers.dart';
+import 'package:urban_pets_verify/features/purchase/data/purchase_order_model.dart';
+import 'package:urban_pets_verify/features/purchase/data/purchase_repository.dart';
+import 'package:urban_pets_verify/features/purchase/state/purchase_providers.dart';
 import 'package:urban_pets_verify/features/review/data/observation_repository.dart';
 import 'package:urban_pets_verify/features/review/state/review_providers.dart';
 import 'package:urban_pets_verify/features/rider/data/rider_order_model.dart';
@@ -577,6 +580,76 @@ class FakeItemRepository extends ItemRepository {
   }
 }
 
+class FakePurchaseRepository extends PurchaseRepository {
+  FakePurchaseRepository() : super(offlineApiClient());
+
+  final List<Map<String, dynamic>> createPoCalls = [];
+  final List<Map<String, dynamic>> inwardPoCalls = [];
+  Object? submitError;
+
+  @override
+  Future<PurchaseOrderModel> createPurchaseOrder({
+    required String supplierId,
+    String? branchId,
+    String? poDate,
+    String? remarks,
+    required List<Map<String, dynamic>> items,
+  }) async {
+    createPoCalls.add({
+      'supplier_id': supplierId,
+      'branch_id': branchId,
+      'po_date': poDate,
+      'remarks': remarks,
+      'items': items,
+    });
+    if (submitError != null) throw submitError!;
+    return PurchaseOrderModel(
+      id: '900',
+      poNumber: 'PO-2026-0900',
+      supplierId: supplierId,
+      supplierName: 'Test Supplier',
+      branchId: branchId ?? '1',
+      status: 'Open',
+      totalQty: items.fold<num>(0, (s, e) => s + (e['qty'] as num)),
+      totalItems: items.length,
+      items: items
+          .asMap()
+          .entries
+          .map(
+            (e) => PurchaseOrderItemModel(
+              id: '${e.key + 1}',
+              poItemId: '${e.key + 1}',
+              itemId: e.value['item_id'].toString(),
+              name: 'Item ${e.value['item_id']}',
+              orderedQty: e.value['qty'] as num,
+              costPrice: e.value['cost_price'] as num,
+              mrp: e.value['mrp'] as num,
+              batchNo: e.value['batch_no'] as String?,
+              expDate: e.value['exp_date'] as String?,
+            ),
+          )
+          .toList(),
+    );
+  }
+
+  @override
+  Future<Map<String, dynamic>> inwardPurchaseOrder({
+    required String poId,
+    String? remarks,
+    String? supplierChallanNo,
+    required List<Map<String, dynamic>> items,
+  }) async {
+    inwardPoCalls.add({
+      'po_id': poId,
+      'remarks': remarks,
+      'supplier_challan_no': supplierChallanNo,
+      'items': items,
+    });
+    if (submitError != null) throw submitError!;
+    return {'message': 'PO inwarded'};
+  }
+}
+
 /// Fake for the expiry-bucket settings screen's PUT /v1/expiry-buckets/settings.
 class FakeExpiryBucketRepository extends ExpiryBucketRepository {
   FakeExpiryBucketRepository() : super(apiClient: ApiClient());
@@ -612,6 +685,7 @@ Future<void> pumpScreen(
   Widget screen, {
   required UserModel user,
   FakeObservationRepository? observations,
+  FakePurchaseRepository? purchases,
   FakeTaskRepository? tasks,
   FakeItemRepository? items,
   List<BranchModel>? branches,
@@ -643,6 +717,9 @@ Future<void> pumpScreen(
         authControllerProvider.overrideWith((ref) => FakeAuthController(user)),
         observationRepositoryProvider.overrideWithValue(
           observations ?? FakeObservationRepository(),
+        ),
+        purchaseRepositoryProvider.overrideWithValue(
+          purchases ?? FakePurchaseRepository(),
         ),
         taskRepositoryProvider.overrideWithValue(tasks ?? FakeTaskRepository()),
         itemRepositoryProvider.overrideWithValue(items ?? FakeItemRepository()),
@@ -802,6 +879,7 @@ RiderOrderModel riderOrderFixture({
   String statusLabel = 'Assigned',
   double totalAmount = 1450.0,
   String paymentStatus = 'cash',
+  String? paymentNote,
   String customerName = 'Rahul Sharma',
   String customerPhone = '9876543210',
   String streetAddress = 'Flat 402, Royal Residency',
@@ -821,6 +899,7 @@ RiderOrderModel riderOrderFixture({
   statusLabel: statusLabel,
   totalAmount: totalAmount,
   paymentStatus: paymentStatus,
+  paymentNote: paymentNote,
   startingKm: startingKm,
   endingKm: endingKm,
   customerName: customerName,

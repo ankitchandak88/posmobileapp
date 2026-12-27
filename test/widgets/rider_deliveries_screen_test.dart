@@ -330,32 +330,67 @@ void main() {
     expect(find.text('Bill #BILL-202'), findsOneWidget);
   });
 
-  testWidgets('Completed COD order displays CASH RECEIVED instead of CASH TO COLLECT', (tester) async {
+  testWidgets('DeliveryOrderCard displays exact POS payment badges and Split details', (tester) async {
     useTallViewport(tester);
-    final codOrders = [
+    final orders = [
       riderOrderFixture(
         id: 301,
-        invoiceNo: 'BILL-301',
-        status: 'out_for_delivery',
-        statusLabel: 'Out for Delivery',
-        totalAmount: 1275.0,
-        paymentStatus: 'cash',
-        customerName: 'Jayshree Vidhani',
-        startingKm: 53593.0,
+        invoiceNo: 'BILL-UPI',
+        status: 'assigned',
+        statusLabel: 'Assigned',
+        totalAmount: 500.0,
+        paymentStatus: 'upi',
+        customerName: 'UPI Customer',
       ),
       riderOrderFixture(
         id: 302,
-        invoiceNo: 'BILL-302',
-        status: 'completed',
-        statusLabel: 'Completed',
+        invoiceNo: 'BILL-CASH',
+        status: 'assigned',
+        statusLabel: 'Assigned',
         totalAmount: 1275.0,
         paymentStatus: 'cash',
-        customerName: 'Completed COD Customer',
-        startingKm: 53593.0,
-        endingKm: 53600.0,
+        customerName: 'Cash Customer',
+      ),
+      riderOrderFixture(
+        id: 303,
+        invoiceNo: 'BILL-CARD',
+        status: 'assigned',
+        statusLabel: 'Assigned',
+        totalAmount: 800.0,
+        paymentStatus: 'card',
+        customerName: 'Card Customer',
+      ),
+      riderOrderFixture(
+        id: 304,
+        invoiceNo: 'BILL-CREDIT',
+        status: 'assigned',
+        statusLabel: 'Assigned',
+        totalAmount: 950.0,
+        paymentStatus: 'pending',
+        customerName: 'Credit Customer',
+      ),
+      riderOrderFixture(
+        id: 305,
+        invoiceNo: 'BILL-SPLIT',
+        status: 'assigned',
+        statusLabel: 'Assigned',
+        totalAmount: 1275.0,
+        paymentStatus: 'split',
+        paymentNote: 'Cash ₹500 + UPI ₹775',
+        customerName: 'Split Customer',
+      ),
+      riderOrderFixture(
+        id: 306,
+        invoiceNo: 'BILL-COD',
+        status: 'out_for_delivery',
+        statusLabel: 'Out for Delivery',
+        totalAmount: 400.0,
+        paymentStatus: 'cod',
+        customerName: 'COD Customer',
+        startingKm: 100.0,
       ),
     ];
-    final repo = FakeRiderOrderRepository(initialOrders: codOrders);
+    final repo = FakeRiderOrderRepository(initialOrders: orders);
 
     await tester.pumpWidget(
       ProviderScope(
@@ -373,9 +408,34 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Active out_for_delivery order shows CASH TO COLLECT, completed order shows CASH RECEIVED
-    expect(find.text('CASH TO COLLECT'), findsOneWidget);
+    expect(find.text('UPI RECEIVED'), findsOneWidget);
     expect(find.text('CASH RECEIVED'), findsOneWidget);
+    expect(find.text('CARD RECEIVED'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Bill #BILL-CREDIT'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('PAYMENT PENDING'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Bill #BILL-SPLIT'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('SPLIT PAYMENT'), findsOneWidget);
+    expect(find.text('Cash ₹500 + UPI ₹775'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Bill #BILL-COD'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('CASH TO COLLECT'), findsOneWidget);
   });
 
   testWidgets('VehicleSelectionSheet shows only vehicles matching branch (Motera vs Satellite)', (tester) async {
